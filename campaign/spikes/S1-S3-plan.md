@@ -21,13 +21,17 @@ S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongsid
 
 **The counted universe, fixed before counting (Cartan, PR #11 Red Team).** Three different sets get called "the statements": every declaration, `theorem`s only, and CTH-linked declarations. They differ by orders of magnitude (Gleipnir's `cth lean-link` reports 97 CTH-linked declarations, while Gleipnir's axiom audit lists about 2,000 declarations at build). **The census counts `theorem` and `lemma` declarations that are sorry-free,** and also reports all declarations and the CTH-linked subset, each as its own column. The reference is chosen to match the set: lean-link's 97 is the reference for the CTH-linked column only.
 
-**Method.** A read-only, commit-pinned scan of the federation's Lean sources (Gleipnir, QBP, Wyrd, confluent-trust, others named at freeze). For each declaration: repo, commit sha, path, statement text, whether sorry-free, axioms used (from the Lean-enumerated audit, not a regex), public or private repo, and a type fingerprint. No model, no training, no write to any repo.
+**Sources, widened (2026-12-02).** Besides the federation's repos, the census covers **Mathlib** and **Physlib** (both public, Apache-2.0; Physlib is the merger of PhysLean and Lean-QuantumInfo, at `leanprover-community/physlib`). Each source is its own column, with its license. Mathlib is about 500 MB of source and Physlib about 23 MB, so the census is expected to show a deep pool, with the **physics-specific** part (Physlib and the federation's own proofs) being the small one. Read in place from the pinned checkout; **never copy Mathlib**.
+
+**Method.** A read-only, commit-pinned scan of the federation's Lean sources (Gleipnir, QBP, Wyrd, confluent-trust, others named at freeze) and of Mathlib and Physlib at pinned shas. For each declaration: repo, commit sha, path, statement text, whether sorry-free, axioms used (from the Lean-enumerated audit, not a regex), public or private repo, and a type fingerprint. No model, no training, no write to any repo.
 
 **Known-answer control.** A hand-counted sample of 20 declarations drawn at random before the run. The scan must reproduce the hand count exactly. Gleipnir's own `cth lean-link` (97 CTH-linked declarations, 0 sorry drift) is a second reference **for the CTH-linked column on that repo only**.
 
 **Kill.** Two independent runs at the same pinned shas disagree on the count, or the hand-counted sample is not reproduced. Either means the scan is not a measurement yet.
 
-**Resources (assumed, to be re-estimated with arithmetic before freeze).** CPU only, one core, no Lean build (it reads sources and, for axioms, the existing audit outputs). RAM upper bound about 1 GB, disk under 100 MB. No Mathlib copy, ever. Writes only to its own run record.
+**Resources (assumed, to be re-estimated with arithmetic before freeze).** CPU only, one core, no Lean build (it reads sources and, for axioms, the existing audit outputs). The scan streams files and never loads Mathlib whole: RAM upper bound about 2 GB, disk under 100 MB for outputs. Mathlib is read in place from the existing pinned checkout. No Mathlib copy, ever. Writes only to its own run record.
+
+**Data rule (public sources).** Mathlib and Physlib are Apache-2.0, so training use is permitted by the licence with attribution kept. Physlib's AI policy governs AI-assisted *contributions*, not training use, and demands a human vouch for each statement: it is the same statement-match concern as S1. The census records each statement's source and licence, and the training pool carries attribution. Verify the terms at freeze.
 
 **Data rule (private repos).** The census reads private repos (for example Nidavellir). Statements from private repos stay **out of any public artifact** (a released dataset, a public model). Owners consent **per repo** before their statements enter a training pool. The census records public or private per statement so this can be enforced mechanically. **Where there is no audit output for a declaration, the census records `axioms: unknown`, never an inferred value** (architect, seq 6887).
 
@@ -36,7 +40,7 @@ S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongsid
 | Outcome | Consequence |
 |---|---|
 | plenty (hundreds) with clean provenance | proceed; S2 sizes a held-out set from it |
-| few (tens) | the pool is starved: lean on the ladder rungs we author, and treat distillation from federation proofs as secondary. Record it as a finding, not a failure |
+| the federation's physics-specific part is small (tens) while Mathlib and Physlib are deep | expected: Mathlib and Physlib are the main pool, the federation's proofs a small physics addition. Record the physics-specific count as a finding |
 | provenance is unclear for many | S2 must exclude them from training by default; list them for the owners |
 
 ---

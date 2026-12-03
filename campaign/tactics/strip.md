@@ -5,6 +5,9 @@
 ## Statement
 Pólya removes capability from the model piece by piece and measures what survives, in order that we learn the **smallest subset** that still does the work. This is the beekeeper's expectation (2026-12-02): Lean on physics-maths needs a much smaller subset of a model than the whole.
 
+## Open ternary starting points (2026-12-02)
+**BitNet b1.58 2B4T** (Microsoft; weights as a packed 1.58-bit inference build, a **bf16 master for training**, and a GGUF for `bitnet.cpp`), **Falcon-E** (TII; 1B and 3B ternary, described as fine-tunable) and the **TriLM / Spectra** suite (download availability to be verified). All are general models, not Lean specialists, so they test the ternary hypothesis and the bit-economics question, not proof-writing. Compressing an existing model to ternary loses a lot, and native ternary models are trained that way from the start.
+
 ## Entry conditions
 Tactic B has a baseline (op 2) and tactic C has at least one rung whose pass rate is known.
 
