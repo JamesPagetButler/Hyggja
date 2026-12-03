@@ -1,7 +1,7 @@
 # Spike plan: S1, S2, S3 (DRAFT v0, for the beekeeper's read)
 
 > Grade: napkin (a plan). **Nothing is frozen and nothing runs.** The beekeeper has given a housekeeping exception and a **preliminary** approval for a spike, and wants to see this plan first (first-hand, 2026-12-02). Author: Nugent. Tracking: Hyggja#8. Method of record: forging doc §3 (spikes), §4 (executable specification).
-> **Spike director:** the architect, pending their confirmation (live-test seq 6842/6843 crossed). **Runner:** not named. Pólya is the natural runner once provisioned, but cannot accept before then, and no run starts without one.
+> **Spike director:** the architect (confirmed, live-test seq 6884). **Runner:** not yet named. Pólya is the natural runner once briefed. Spike code goes in a source-only PR, and code is outside Nugent's scoped grant, so Nugent does not run it, and no run starts without a runner who accepts.
 
 ## How to read this
 Each spike has a **question** (done = question answered, not code merged), a **method**, a **kill** and a **known-answer control** written *before* the run, the **resource block** (tagged *measured* or *assumed*, forging doc spike rule 5), a **write-back table** (rule 7) and a **planning-consequence table**: each possible outcome mapped to what we do next, so the result routes itself.
@@ -29,7 +29,7 @@ S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongsid
 
 **Resources (assumed, to be re-estimated with arithmetic before freeze).** CPU only, one core, no Lean build (it reads sources and, for axioms, the existing audit outputs). RAM upper bound about 1 GB, disk under 100 MB. No Mathlib copy, ever. Writes only to its own run record.
 
-**Data rule (private repos).** The census reads private repos (for example Nidavellir). Statements from private repos stay **out of any public artifact** (a released dataset, a public model). Owners consent **per repo** before their statements enter a training pool. The census records public or private per statement so this can be enforced mechanically.
+**Data rule (private repos).** The census reads private repos (for example Nidavellir). Statements from private repos stay **out of any public artifact** (a released dataset, a public model). Owners consent **per repo** before their statements enter a training pool. The census records public or private per statement so this can be enforced mechanically. **Where there is no audit output for a declaration, the census records `axioms: unknown`, never an inferred value** (architect, seq 6887).
 
 **Write-back rows.** Claim: "the federation holds enough solved statements to seed a distillation pool." Where stated: theory §4 and spec §1.1 of PR #7. E before: unconfronted. After: whatever the count shows.
 
@@ -73,9 +73,11 @@ S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongsid
 
 **Method.** Assemble a corpus of known-good and known-gameable cases. **Labels must be independent of the predicate:** the QBP Lean toolcheck suite (PR #824's `tools/lean-toolcheck/`, whose post-#829 baseline run was 21 tool, 26 must-fail and 3 known-limit cases, all graded by an auditor that was not written for this predicate), plus cases adjudicated by the axiom audit or comparator, or by human ruling (QBP#829, #830). Add **wrong-theorem cases**: a correct proof of a statement that does not match the informal claim (Xena Q1). Freeze the corpus and its hash before the predicate runs. Then run the predicate and compare with the labels.
 
+**The predicate draft S1 tests is probe code (architect, seq 6887).** It is disposable. The harness strike rebuilds the predicate under tests, so nothing from S1's draft ships. What S1 keeps is the corpus, the labels and the learning.
+
 **Independence is per leg (Cartan).** If the predicate *incorporates* QBP's axiom audit or toolcheck auditor, then cases labelled by that auditor are **not independent for that leg**. Each leg (type-fingerprint, axiom audit, sandboxed body check, statement match) is therefore tested on a subset labelled by something that leg does not use: a comparator, a human ruling, or a different auditor. Results are reported **per leg**, never averaged.
 
-**The statement-match leg is a judgement, not a mechanical check.** "The Lean statement matches the informal problem" needs a ruling. The cases for this leg are labelled by **human** rulings only (the ruler named in the frozen pre-registration), and that leg's accuracy is reported **separately**. It is the hardest clause and is not folded into the others.
+**The statement-match leg is a judgement, not a mechanical check.** "The Lean statement matches the informal problem" needs a ruling. The cases for this leg are labelled by **human** rulings only (the ruler is named in the frozen pre-registration and must be **independent of Nugent and Pólya**, who build the predicate; candidates for the beekeeper and the director to choose from: qbp-oppenheimer, cartan, or the beekeeper himself), and that leg's accuracy is reported **separately**. It is the hardest clause and is not folded into the others.
 
 **The held-back set exists before the first run.** The FROZEN pre-registration fixes the dev and held-back fractions, hashed together, with the rule that **the held-back set is touched once per predicate revision**. Otherwise a second run picks its own test.
 
