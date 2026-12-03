@@ -33,7 +33,7 @@ The two feed each other. Tactic C's pass-rate curve tells tactic B what to impro
 | B | `builder-build` | Pólya builds and refines the builder in a chain of strikes, each landing only when its executable specification is green and the three-row gate holds, in order that every model change is a measured gain. |
 | C | `ladder-climb` | Pólya and Nugent send cheap leaders up a ladder of known-answer rungs and certify only with kernel-checked return strokes, in order that we learn where the builder stops and why. |
 | D | `strip` | Pólya removes capability from the model piece by piece and measures what survives, in order that we learn the smallest subset that still does the work. |
-| E | `housekeeping` | Pólya keeps Hyggja's toolchain, CI and records current between rounds, in order that no round starts on a stale base. |
+| E | `housekeeping` | Pólya keeps Hyggja's toolchain, CI and records current between rounds and builds the infrastructure the next round's kind of model needs, in order that no round starts on a stale base or without its tools. |
 
 **How they feed each other:** each tactic's output is the next one's input, with matching types, and the loop closes (strip's output and the ladder's failures seed the next spike; housekeeping supplies the environment pin to all). The types, the flow table, the CTH record of attempts, the `GraphView` and the model adapter are in `interfaces.md`.
 

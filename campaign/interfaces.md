@@ -11,7 +11,7 @@ A tactic may consume only (a) a **seed type**, (b) a type produced by a tactic u
 |---|---|---|
 | `SeedProblem` | `statement_sha`, `lean_statement`, `informal_source`, `label`, `label_source`, **`role`** = `eval-only`, `training-eligible` or `trained-on`, `origin` = `classical` / `federation` / `openrsi` | An OpenRSI problem is always `eval-only`. **No training-input type accepts `eval-only`**, so the data rule is checkable, not a promise. **A rung that enters a training row (or anything derived from it) is re-typed `trained-on`, with the `BuilderVersion` that first saw it** (`first_trained_by`). From then on it counts in the retention row and never on the ladder's held-out curve, because its pass rate then measures retention, not climbing. The ladder curve reports only rungs no ancestor version trained on. The `ATTEMPTED` edges carry `builder_version`, so this is checkable from the CTH. |
 | `SeedModel` | `id`, `source`, `license`, `weights_sha`, `quant` | An open prover, or a ternary starting point. |
-| `BuilderVersion` | everything in `SeedModel`, plus `parent`, `edit_hash`, `eval_record`, `gate_rows` | **A subtype of `SeedModel`.** The open prover we start from is `BuilderVersion v0`, provenance `external`, no edits. So strip's output and the original seed have the same shape. |
+| `BuilderVersion` | everything in `SeedModel`, plus `kind`, `parents[]`, `parts[]` (§7), `edit_hash`, `eval_record`, `gate_rows` | **A subtype of `SeedModel`.** The open prover we start from is `BuilderVersion v0`, provenance `external`, no edits. So strip's output and the original seed have the same shape. |
 | `EnvPin` | `lean`, `mathlib`, `physlib`, `cth_schema_sha`, `harness_sha` | Produced by housekeeping (E), consumed by every tactic. |
 | `FrozenCaseSet` | `sha256`, `cases[]` (each a `SeedProblem`), independent labels | Produced by A. Never changes after freeze. |
 | `Rung` | a `SeedProblem` plus `ladder_position`, `kill`, `control` | Written from classical sources. |
@@ -21,6 +21,10 @@ A tactic may consume only (a) a **seed type**, (b) a type produced by a tactic u
 | `RungRecord` | per-rung pass rate with budget, the `Attempt`s, the curve point | Produced by C. |
 | `StripRecord` | `from_version`, `to_version`, what was cut, what it cost, gate rows | Produced by D. |
 | `GraphView` | see section 5 | The slice of the CTH a builder may see. |
+| `Component` | `id`, `sha`, `role` (§7) | A part of a combination or hybrid. |
+| `CensusRecord` | dated candidate list with the diff from the last census, each candidate's screen result and the authors' own numbers (recorded as theirs) | Produced by E, consumed by A. |
+| `ReadinessRecord` | what E built for the next round, checks passed, open `EddaGap`s (§8, §10) | Produced by E. An entry condition for the next round. |
+| `EddaGap` | what we tried to express, what Edda could not do, workaround, issue link | Filed on the Edda repo and linked on the strike's CTH node. |
 
 ## 3. The flow
 | Tactic | Consumes | Produces |
@@ -29,8 +33,8 @@ A tactic may consume only (a) a **seed type**, (b) a type produced by a tactic u
 | **B** `builder-build` | `FrozenCaseSet`, `SeedModel`, `EnvPin`, the `GraphView` spec | harness at a commit, `BaselineRecord`, `StepRecord`s, **`BuilderVersion`** |
 | **C** `ladder-climb` | `BuilderVersion`, `Rung[]`, `EnvPin`, `GraphView` | `Attempt`s, `Proof`s, `RungRecord`s, the pass-rate curve, CTH nodes and edges |
 | **D** `strip` | `BuilderVersion`, the curve (it defines the retention set), `EnvPin` | `StripRecord`, a smaller **`BuilderVersion`**, the rungs that now fail |
-| **E** `housekeeping` | all records, the lessons | **`EnvPin`**, re-verified records, tactic-revision PRs |
-| **back to A** | D's smaller `BuilderVersion` (as `SeedModel`), C's failed rungs (as `SeedProblem`; a rung used for training is re-typed `trained-on`, §2), E's `EnvPin` | the next cycle |
+| **E** `housekeeping` | all records, the lessons | **`EnvPin`**, re-verified records, **`CensusRecord`**, **`ReadinessRecord`** for the next round, tactic-revision PRs |
+| **back to A** | D's smaller `BuilderVersion` (as `SeedModel`), C's failed rungs (as `SeedProblem`; a rung used for training is re-typed `trained-on`, §2), E's `EnvPin` and `CensusRecord` | the next cycle |
 
 The chain is a graph. C's curve also feeds B (what to improve), and D's output re-enters C. Housekeeping is not a link. It is the loop around the chain: it keeps `EnvPin` current, so no tactic starts on a stale base.
 
@@ -65,7 +69,51 @@ prove(statement, context, budget) -> { proof, trace, usage }
 - The model never sees held-out labels. A model in the loop runs headless with its tools fixed at the process level (`builder-harness`).
 - A hosted frontier model can sit behind the same adapter as a control. **OpenRSI statements stay local**: sending one to a hosted service is an external action (W6).
 
-## 7. What this does not do yet
+## 7. Kinds of builder
+`BuilderVersion` gets three fields: **`kind`**, **`parents[]`** and **`parts[]`**. The dividing test between the first two kinds below: *can you remove a part and still have the other part work on its own?*
+
+| `kind` | How it is made | Test |
+|---|---|---|
+| `single` | one model as released, possibly quantised (plain quantisation is a required setup step, recorded as such) | one part |
+| `combination` | whole models or tools used together at inference, none changed: a router, a cascade, best-of-n, a vote, search over a model with the kernel as the critic | **yes**, a part can be removed and the rest still runs |
+| `derived` | one parent, cut down or distilled: tactic D's output (pruning, ternary or LittleBit routes, distillation) | one parent |
+| `hybrid` | parts of different models **designed by us** and fused into one thing: a coarse-to-fine tokeniser with an autoregressive filler trained together, grafted adapters | **no**, the parts cannot be separated |
+| `evolved` | **bred**: recipes combine DNA (weights, adapters, a `GraphView` version, a policy) from two or more parents, then selected by the gate | no; found by search, not designed. **Stub only**, see §9 |
+
+**`Component`** (a part of a combination or hybrid) has a **role**: `proposer` (writes candidate proofs), `critic` (scores candidates or turns Lean errors into feedback), `retriever` (serves the `GraphView`), `controller` (chooses which proposer or tool next), or `tool` (a decision procedure such as `simp`, `omega`, `linarith`). Each has its own id and sha, and every `Proof`'s trace records which part produced it. Whatever its kind, a `BuilderVersion` is reached through the same adapter (§6), so the harness cannot tell a hybrid from a single model.
+
+**A part earns its place by ablation.** Remove it and rerun at the same budget. If the combination or hybrid does not beat the best single part, the extra part is stripped. Cheap parts run first; a bigger one is brought in only on failure, and the report shows the budget spent per part.
+
+**Comparison.** Every candidate of every kind runs through the harness at the same stated budget, and the comparison reads: the three gate rows, the pass rate per rung, the failure classes, the beauty, elegance and intelligence proxies, size and bits, latency, trainability and licence. Correctness gates the whole table (`judgment-rules.md`). One candidate that is *not* a Lean prover is **NCM** (Hazy Research, Stanford: a coarse-to-fine, parallel generator that fails loud; our spike-1 reproduction and probe are in `experiments/NCM-spike-results.md`). It is an **untested candidate** as a coarse-level proposer in a hybrid, with a Sudoku result only; it has never been shown to write Lean.
+
+## 8. The staircase: one new kind per round
+Each round is one full loop (A to E). The cadre in each round may include the new kind and the best of the kinds below it, competing under the same rules. A newer version of a single model found by the census joins whichever round is open.
+
+| Round | New kind under test | What tactic E must have built before it opens |
+|---|---|---|
+| 1 | the seed model alone | the adapter, harness and record |
+| 2 | a cadre of `single` models | census refresh, cache manager, blind-judging tooling |
+| 3 | `combination` | the `Component` interface, composition at the adapter, ablation harness, per-part attribution |
+| 4 | `derived` | the strip, quantisation and distillation pipeline |
+| 5 | `hybrid` | fusion tooling and its design spike |
+| 6 | `evolved` | recipe format, merge tool, compatibility checker, population and generation manager, a fresh dev-split slice scheme with a looks counter, `BRED_FROM` lineage edges |
+
+This is a plan the early rounds' evidence can change, not a fixed commitment: a round may be reordered or skipped. **Nothing from round N+1 is built until round N has evidence.** Each round's readiness is a **`ReadinessRecord`** from tactic E (what is built, what checks passed, what Edda gaps remain open), and it is an entry condition for the next round, next to the previous round's mission record.
+
+## 9. Evolved models (stub, to be written in round 5)
+Reserved so the type exists. Known limits to carry forward: weight merging needs **compatible parents** (same architecture and tokenizer), so a ternary, a diffusion-style and an autoregressive model cannot be crossed at the weight level; each generation spends the development split, so it needs a fresh slice or a counted budget of looks, with the frozen held-out set at stage gates only; scoring each child costs harness runs, so a generation needs its own run block; weight work is Walk-gated; correctness stays a gate. The **recipe** (parent shas and mixing choices) is small, so a `BRED_FROM` edge plus the recipe lets any evolved model be rebuilt from its parents.
+
+## 10. Use Edda, and file the gaps
+Whenever we build something new for the campaign (a model component, a checker, a harness piece), we **first try to express it in Edda**. Where Edda cannot express it, or only badly, that is a gap:
+- an **`EddaGap`** entry goes in the strike's record: what we tried to express, what Edda could not do, and the workaround used;
+- an **issue is filed on the Edda repo** for each real gap, with the use case, the missing expressiveness, a minimal example and what it blocks for us. Seats may file issues on any federation repo. Real gaps only, never speculative ones;
+- the issue link goes on the strike's CTH node;
+- the build then proceeds by the workaround. Using Edda is a means, never a requirement that blocks a round;
+- before any gap is claimed, the current Edda capability is read first, so the issue is accurate.
+
+Tactic E's **enable** group checks, before each round, which gaps are open and whether any blocks that round's infrastructure.
+
+## 11. What this does not do yet
 It does not define beauty, elegance or intelligence. Those definitions are the beekeeper's and are going to inter. It does not fix the CTH schema. It does not make any tactic file's ICOM rows authoritative: those still say what they said, with the type names added.
 
 ## Version history
