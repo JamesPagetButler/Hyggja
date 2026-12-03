@@ -53,6 +53,10 @@ S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongsid
 
 **Method.** Take S3's output. Define the fingerprint (the statement's type, normalised for names and binder order). Freeze a held-out set, hash it, record the hash. Build the training pool by excluding everything matching a held-out statement by id **or** fingerprint. Report public and private repo pass rates separately for contamination.
 
+**Two contamination rules for the widened pool (Cartan, PR #11 Red Team).**
+1. **Filter the training pool against every evaluation target's fingerprint:** the ladder rungs and the OpenRSI problems, since Mathlib or Physlib may already contain them. Using an OpenRSI statement's fingerprint **as a filter** only removes rows. It is not training use of OpenRSI data, and the plan says so explicitly. Only the fingerprint is kept, never the statement text in a training row.
+2. **Baseline provers were very likely trained on Mathlib.** The held-out set is therefore drawn from **post-cutoff or federation-only statements**, with each baseline model's training cutoff recorded. If a held-out statement predates a baseline's cutoff, that baseline's row is labelled **contaminated upper bound**, not a clean measurement.
+
 **Known-answer control.** Inject renamed and re-binder-ordered copies of held-out statements into the training candidates, **labelled by someone other than the fingerprint's author**. The split must catch every injected copy.
 
 **Kill.** Any injected duplicate reaches the training pool, **or** the fingerprint merges statements that are genuinely different (false merges above a threshold fixed before the run).
