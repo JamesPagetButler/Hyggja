@@ -4,6 +4,9 @@
 > Changing an op, gate or timebox is a rule change: beekeeper HVR (W2). Shape copied from `Gleipnir/campaign/tactics/work/TEMPLATE.md`.
 > **Keep round-specific state out of this file.** It belongs in the mission record and Hyggja#8.
 
+## Statement
+Nugent and the spike director close the design (rows D1–D5 on Hyggja#8) with three small spikes, S1 the pass predicate, S2 the frozen split, S3 the census, in order that a strike starts against a frozen, independent ground. The spike plan is `campaign/spikes/S1-S3-plan.md`.
+
 ## Purpose
 Close the design (the R1 table on Hyggja#8) and then show the loop works on a **known-answer approximation** of an OpenRSI problem, before anyone points it at a real one. A known answer lets us tell a working loop from a broken one.
 

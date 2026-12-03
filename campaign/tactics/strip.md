@@ -1,0 +1,17 @@
+# Tactic: strip (v0, 2026-12-02), PROPOSED STUB
+
+> Type: research. Grade: napkin. Maturity: **proposed**, not written in full until tactic B has a baseline. Author: Nugent.
+
+## Statement
+Pólya removes capability from the model piece by piece and measures what survives, in order that we learn the **smallest subset** that still does the work. This is the beekeeper's expectation (2026-12-02): Lean on physics-maths needs a much smaller subset of a model than the whole.
+
+## Entry conditions
+Tactic B has a baseline (op 2) and tactic C has at least one rung whose pass rate is known.
+
+## Ops (outline)
+1. Fix the retention row: what the unstripped model solves.
+2. Strip one thing at a time, in this order of cost: quantisation; the ternary and LittleBit route (bit economics untested); shrinking to a smaller model; moving knowledge out of the weights into retrieval over proven premises (the hypergraph, later); subsetting layers or vocabulary.
+3. After each cut: the three-row gate, and a record of **what was cut and what it cost**.
+4. Stop when a cut breaks a row; the last good point is the result.
+
+Gate: no cut lands unless retention and held-out hold. Everything needs deming's cleared run block, and weight work is Walk-gated.

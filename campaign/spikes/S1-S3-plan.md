@@ -1,0 +1,98 @@
+# Spike plan: S1, S2, S3 (DRAFT v0, for the beekeeper's read)
+
+> Grade: napkin (a plan). **Nothing is frozen and nothing runs.** The beekeeper has given a housekeeping exception and a **preliminary** approval for a spike, and wants to see this plan first (first-hand, 2026-12-02). Author: Nugent. Tracking: Hyggja#8. Method of record: forging doc §3 (spikes), §4 (executable specification).
+> **Spike director:** the architect, pending their confirmation (live-test seq 6842/6843 crossed). **Runner:** not named. Pólya is the natural runner once provisioned, but cannot accept before then, and no run starts without one.
+
+## How to read this
+Each spike has a **question** (done = question answered, not code merged), a **method**, a **kill** and a **known-answer control** written *before* the run, the **resource block** (tagged *measured* or *assumed*, forging doc spike rule 5), a **write-back table** (rule 7) and a **planning-consequence table**: each possible outcome mapped to what we do next, so the result routes itself.
+
+Spike code is disposable and source-only in its PR. Only the learning and the frozen artifacts are kept.
+
+## Order and timebox
+S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongside. **5 NY sunrises** for the three together, ratified with the plan. Each is half a day to two days of runner time at most, or it is a project and gets re-scoped.
+
+---
+
+## S3. The census
+
+**Question.** How many solved, sorry-free Lean statements exist across the federation's repos, and with what provenance, size and axiom use?
+
+**Why it matters.** It sizes the training pool and the held-out set (S2), and it tells us whether the distillation pool is data-starved (PR #7 spec flags this while `lean-prover` adoption, inter#319, is held).
+
+**Method.** A read-only, commit-pinned scan of the federation's Lean sources (Gleipnir, QBP, Wyrd, confluent-trust, others named at freeze). For each declaration: repo, commit sha, path, statement text, whether sorry-free, axioms used (from the Lean-enumerated audit, not a regex), public or private repo, and a type fingerprint. No model, no training, no write to any repo.
+
+**Known-answer control.** A hand-counted sample of 20 declarations drawn at random before the run. The scan must reproduce the hand count exactly. Gleipnir's own `cth lean-link` reports 97 declarations, 0 sorry drift, as a second reference on that repo.
+
+**Kill.** Two independent runs at the same pinned shas disagree on the count, or the hand-counted sample is not reproduced. Either means the scan is not a measurement yet.
+
+**Resources (assumed, to be re-estimated with arithmetic before freeze).** CPU only, one core, no Lean build (it reads sources and, for axioms, the existing audit outputs). RAM upper bound about 1 GB, disk under 100 MB. No Mathlib copy, ever. Writes only to its own run record.
+
+**Write-back rows.** Claim: "the federation holds enough solved statements to seed a distillation pool." Where stated: theory §4 and spec §1.1 of PR #7. E before: unconfronted. After: whatever the count shows.
+
+| Outcome | Consequence |
+|---|---|
+| plenty (hundreds) with clean provenance | proceed; S2 sizes a held-out set from it |
+| few (tens) | the pool is starved: lean on the ladder rungs we author, and treat distillation from federation proofs as secondary. Record it as a finding, not a failure |
+| provenance is unclear for many | S2 must exclude them from training by default; list them for the owners |
+
+---
+
+## S2. The frozen split
+
+**Question.** Can a held-out set be frozen and hashed before any training row exists, and kept free of leakage, by `statement_id` **and** by type fingerprint, on the real census?
+
+**Why it matters.** Without it, "held-out pass rate" can be contaminated by a renamed copy of a training statement. It is the foundation of the three-row gate.
+
+**Method.** Take S3's output. Define the fingerprint (the statement's type, normalised for names and binder order). Freeze a held-out set, hash it, record the hash. Build the training pool by excluding everything matching a held-out statement by id **or** fingerprint. Report public and private repo pass rates separately for contamination.
+
+**Known-answer control.** Inject renamed and re-binder-ordered copies of held-out statements into the training candidates, **labelled by someone other than the fingerprint's author**. The split must catch every injected copy.
+
+**Kill.** Any injected duplicate reaches the training pool, **or** the fingerprint merges statements that are genuinely different (false merges above a threshold fixed before the run).
+
+**Resources (assumed).** CPU, one core. Fingerprinting is text and elaborated-type comparison. If it needs a Lean elaboration per statement, that is a Lean run with the usual Mathlib mmap caveat (one module has needed more than 9.5 GB as boxrun counts until Nidavellir#180 lands). The run block names the per-module peak with its arithmetic. Disk: never copy Mathlib.
+
+**Write-back rows.** Claim: "a type-fingerprint plus id split prevents held-out leakage." Where stated: spec §1.1. E before: unconfronted.
+
+| Outcome | Consequence |
+|---|---|
+| all injected duplicates caught, no false merges | the fingerprint is the split's rule; freeze the held-out set |
+| duplicates slip through | the fingerprint is too weak: strengthen (e.g. include proof-irrelevant normalisation) and re-run; the three-row gate does not start until it holds |
+| false merges | the fingerprint is too coarse: held-out set shrinks; report how far |
+
+---
+
+## S1. The pass predicate
+
+**Question.** Does the §2.2 pass predicate (type-fingerprint match, axiom audit, sandboxed proof-body-only check, and the Lean statement matched to the informal problem) reject every known-gameable proof it claims to cover, and accept known-good ones, on a case set whose labels come from outside the predicate?
+
+**Why it matters.** It is the verifier the whole loop leans on. A predicate that accepts a gameable proof makes every pass rate meaningless (QBP#824/#829/#836 are the history of exactly this).
+
+**Method.** Assemble a corpus of known-good and known-gameable cases. **Labels must be independent of the predicate:** the QBP Lean toolcheck suite (PR #824's `tools/lean-toolcheck/`, whose post-#829 baseline run was 21 tool, 26 must-fail and 3 known-limit cases, all graded by an auditor that was not written for this predicate), plus cases adjudicated by the axiom audit or comparator, or by human ruling (QBP#829, #830). Add **wrong-theorem cases**: a correct proof of a statement that does not match the informal claim (Xena Q1). Freeze the corpus and its hash before the predicate runs. Then run the predicate and compare with the labels.
+
+**Known-answer control.** (a) The known-good cases must be accepted, so a predicate that rejects everything cannot pass. (b) Run QBP's own auditor over the same corpus and confirm it reproduces its published verdicts, so the corpus labels are trustworthy here.
+
+**Kill.** **The predicate draft fails S1 if it accepts any gameable case it claims to cover.** A failed draft is the expected, useful result: the QBP history says the first draft will accept something. The spike itself succeeds when it answers its question.
+
+**Known limits (not kills, but listed).** QBP#836's S1 "olean substitution" limit (build-time code can recompile another module over its `.olean`; the audit then passes) is an acknowledged hole pending the beekeeper's threat-model decision there. The predicate must run **sandboxed so it does not depend on that audit alone**, and the corpus marks those cases as *known-limit*, not must-reject.
+
+**Resources.** Reference points (**measured**, QBP): the toolcheck suite's one lease ran 914 s under one `boxrun`. Our run block, to be written with arithmetic before freeze (**assumed** until then): CPU only, one core, Lean kernel on a pre-built Mathlib that is never copied, per-module RAM peak from a dry run, disk under the 50 percent rule with a kill condition, `--timeout`, a case-count bound. Any builder-agent step is under `builder-harness`.
+
+**Write-back rows.** Claim: "the §2.2 predicate rejects gameable proofs (QBP#824/#829/#836 classes)." Where stated: spec §2.2, theory §2.1. E before: unconfronted. Claim: "a predicate must check statement-match as well as the verdict." Same places.
+
+| Outcome | Consequence |
+|---|---|
+| predicate rejects all must-reject, accepts all good | E1 reached for this corpus; the corpus becomes the strike's executable spec (frozen); the harness strike can start |
+| predicate accepts a gameable case | fix the draft for that class, re-run on a **fresh** held-back subset (never the same cases twice: that is tuning to the test); the build stays blocked until it passes |
+| the predicate rejects good proofs | too strict: relax the offending clause and re-run; record what was relaxed |
+| a wrong-theorem case is accepted | the statement-match leg is missing or weak: this is a design finding for D1 |
+
+---
+
+## What happens after the three
+The planning-consequence tables decide it. The architect rules op 5 (every R1 row ruled or filed with one owner). If S1 and S2 hold and S3 shows a usable pool, the builder's first slice is op 1, fixing the ground: the frozen corpus becomes the executable spec, and the harness is the strike that lands against it.
+
+## Approvals still needed before any run
+1. **The beekeeper's approval of this plan**, per spike (he has given a *preliminary* approval and asked to see it).
+2. **A runner who accepts.**
+3. **A FROZEN pre-registration** per spike, committed and pushed, with its sha256 posted and every confirmation gate ticked.
+4. **deming's clearance** on each run block (nine items, live-test seq 6840).

@@ -1,0 +1,40 @@
+# Mission: openrsi-lean
+
+> Grade: napkin (a process design). Status: **DRAFT v0**, for the beekeeper's read (he asked for "a clear statement of your mission and a refined set of statements for each of the tactics", 2026-12-02). Author: Nugent. Tracking: Hyggja#8. Supersedes nothing: it sharpens `openrsi-lean.md`.
+
+## The mission, in one sentence
+**Nugent (programme head) and Pólya (builder) build a small local Lean-proof builder, and the loop that refines it, and show with independently labelled evidence how high it climbs a ladder of known-answer physics-maths problems toward an OpenRSI-Physics Lean problem, judged on elegance at a reported compute budget; in order that the federation learns whether a small, verifier-gated model can do this work, and which parts of a model it actually needs.**
+
+## Two jobs, not one
+The beekeeper's point (2026-12-02): this team has a secondary challenge. We do not only *use* the builder agent. We also have to **build and refine** it.
+1. **Build and refine the builder:** the harness, the pass predicate, the data pipeline, a baseline model, and a refinement loop that keeps only measured gains. Tactic B.
+2. **Use the builder:** point it at the ladder, record every attempt on the CTH, and report where it stops climbing. Tactic C.
+
+The two feed each other. Tactic C's pass-rate curve tells tactic B what to improve. Tactic B's improvements are only believed once tactic C's rungs confirm them.
+
+## Intent
+- **Purpose:** find out, honestly and cheaply, whether a verifier-gated small model can climb toward real physics-maths problems when the box and the budget are tiny next to a frontier run. The test is how elegantly it is done (Gleipnir's definitions: elegance is phase 2, beauty never trades against correctness).
+- **Key tasks:** (1) close the design with spikes S1–S3 (the plan is `spikes/S1-S3-plan.md`); (2) land the harness against a frozen, independently labelled case set; (3) baseline a known-good small open model; (4) refine and keep only measured gains; (5) climb the ladder, leader by leader; (6) strip what the model does not need.
+- **End state that counts as success:** the intermediate end states E1–E4 in `openrsi-lean.md`. E5 (a real OpenRSI problem) is the long goal. No plan can schedule it, and nothing here predicts it falls.
+
+## What this mission will not do
+- It will not claim an OpenRSI solve. Anything external (a Physics Commons submission, a paper, a public repo) is the beekeeper's (W6).
+- It will not train on OpenRSI data, or anything derived from it. The problems are evaluation targets only.
+- It will not run anything before the spike plan is approved, a runner accepts, the plan is frozen with its sha256 posted, and deming has cleared the run block.
+- It will not trade correctness for elegance.
+
+## The tactics that carry it (statements; each has its own file or stub)
+| | Tactic | One-sentence statement |
+|---|---|---|
+| A | `known-answer-spike` | Nugent and the spike director close the design (rows D1–D5) with three small spikes, in order that a strike starts against a frozen, independent ground. |
+| B | `builder-build` | Pólya builds and refines the builder in a chain of strikes, each landing only when its executable specification is green and the three-row gate holds, in order that every model change is a measured gain. |
+| C | `ladder-climb` | Pólya and Nugent send cheap leaders up a ladder of known-answer rungs and certify only with kernel-checked return strokes, in order that we learn where the builder stops and why. |
+| D | `strip` | Pólya removes capability from the model piece by piece and measures what survives, in order that we learn the smallest subset that still does the work. |
+| E | `housekeeping` | Pólya keeps Hyggja's toolchain, CI and records current between rounds, in order that no round starts on a stale base. |
+
+Rotation, timeboxes and switch rules are in `openrsi-lean.md` (proposed) and each tactic file.
+
+## Version history
+| Version | Date | Change |
+|---|---|---|
+| v0 | 2026-12-02 | first draft |
