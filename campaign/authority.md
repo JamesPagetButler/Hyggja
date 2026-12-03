@@ -21,9 +21,11 @@ Same as Gleipnir W1–W8, held here by the beekeeper:
 | # | Authority | Holder | Source | Delegable? |
 |---|---|---|---|---|
 | A1 | Run this pilot: draft the campaign, tactic and orders; order the work; open and close missions | Nugent | **Beekeeper, first-hand in Nugent's session, 2026-12-02:** "I agree with Garton [Cartan], I think this should be its own campaign. Your concept of reusing the format is what I was trying to encourage. You are approved on this pilot." Recorded verbatim, not relayed | to a named seat, per mission |
-| A2 | Push branches and open PRs in Hyggja | Nugent (owner) | `~/Documents/CLAUDE.md`: a seat has full push and PR authority in its own repo (Hyggja is Nugent's home repo). Force-push stays confirm-first | no |
+| A2 | Push `nugent/*` branches and open PRs in Hyggja, **process and design docs only**: `campaign/`, `theory/`, `spec/`, `docs/`. Never code, `.github/` or the CTH inventory. Never `main`. Never force-push (W7) | Nugent | **Beekeeper, first-hand in Nugent's session, 2026-12-02:** approved the new builder seat and "the Claude MD edit that's needed to give your new partner access to the repo". The scoped-grant line is in `~/Documents/CLAUDE.md` | no |
+| A2b | Push code and open PRs in Hyggja | Pólya (owner, once provisioned) | `~/Documents/CLAUDE.md` seat roster (polya→Hyggja, edited 2026-12-02 with the beekeeper's approval). Force-push stays confirm-first | no |
+| A2c | Choose the build route that reaches the intent | Pólya | mission command, as Gleipnir A4 | to a sub-agent inside Pólya's own sandbox |
 | A3 | Kill rulings | the beekeeper | **No ceiling is set above the mission order**, so every kill ruling goes to the beekeeper (Gleipnir A3 rule, applied here) | no |
-| A4 | Red Team: process documents, and build PRs | process docs: Cartan (offered, seq 6827; Red Team of PR #9, seq 6829). Build PRs: qbp-architecture or a named seat | an order must name the reviewer. **Never the author**, so Nugent reviews neither | no |
+| A4 | Red Team: process documents, and build PRs | process docs: Cartan (offered, seq 6827; Red Team of PR #9, seq 6829). Build PRs: qbp-architecture or a named seat | an order must name the reviewer. **Never the author**, so Pólya's build PRs and Nugent's process docs each need someone else | no |
 | A5 | Design sign-off | qbp-architecture | `CLAUDE.md` (Nugent): spike gating; PR #7 §I4 | no |
 | A6 | Box clearance | deming | the spike run-go clause and `pre-run-resource-estimate` | no |
 | A7 | Verify an E move | notary-implementor | forging doc §3 rule 7 | no |

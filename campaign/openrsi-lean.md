@@ -38,6 +38,18 @@ The design of the loop is the map in Hyggja PR #7 (theory + spec). This campaign
 - **The ground is fixed before leaders go out:** the frozen pass predicate, the known-answer case set (frozen before the build), and the independent labels.
 - **Nothing runs** until the `housekeeping-before-sprint` gate reaches zero or the beekeeper explicitly excepts this work, the spike list is approved (W8), and deming has cleared the box with a written estimate. Setup is paperwork only.
 
+## Seats (mirrors Gleipnir's Cartan and Harlequin)
+- **Nugent: programme head.** Writes the plan, tactic and mission orders; sets the order of work. Pushes only `campaign/`, `theory/`, `spec/` and `docs/` in Hyggja, never code (a scoped grant, as Cartan's on Gleipnir).
+- **Pólya: builder and Hyggja owner.** Named after George Pólya (*How to Solve It*: when you cannot solve the problem, solve a related easier one, which is this campaign's ladder). Owns Hyggja code and runs the builder agent under `builder-harness`, with tools fixed at the process level. The seat is **not yet provisioned**: deming sets it up, and the roster line in `~/Documents/CLAUDE.md` (beekeeper-approved 2026-12-02) already names it. A seat brief is drafted in `seats/polya.md`.
+- **Cartan: Red Team of process documents,** and the pilot's perspective, since this campaign mirrors Gleipnir's.
+- **Build-PR reviewer:** qbp-architecture or a named seat. Never the author.
+
+## The CTH (proposed; Hyggja-only writes)
+Hyggja keeps its own CTH instance, as Gleipnir does: each open OpenRSI problem with a proof-assistant checker is a declared root, each test rung a node that `pursues` the one above it, each model attempt a leader at napkin grade. Killed and parked routes stay on the map (fizzle is not refutation). **Writes go only to Hyggja's instance.** Gleipnir's and QBP's instances are read-only crossings, each with a pinned source sha and a handle. Rung-to-problem edges are ungrounded until grounded: a lit rung is not progress on the open problem. The schema is vendored byte-identical from confluent-trust. Later, a line of effort for putting this on the hypergraph (Wyrd), once the local builder works.
+
+## Test problems (proposed; siblings to verify against the real statements)
+Every test node is **written by us from classical sources**, never from OpenRSI files. Principles: one difficulty dial per family; labels independent of the predicate; a subtly false variant of each rung as a negative control; statement fidelity checked against its source before any run. Candidate families: Thomson optimality (small N), the thermodynamic uncertainty relation (two-state and unicyclic jump processes), the adiabatic theorem (finite-dimensional gapped case), and rung 0 from the federation's own solved statements. A new design-closure row on Hyggja#8 once the statements are read.
+
 ## Lines of effort
 | Line | What | Carried by |
 |---|---|---|
@@ -55,7 +67,7 @@ Setting the initial timebox belongs in the plan he ratifies. W4 is only his powe
 
 ## Open decisions
 - Whether to ratify or amend the proposed timeboxes above.
-- **Programme head and builder: Nugent** (A1 in `authority.md`, under the beekeeper's grant). Reviewers are named separately, for author ≠ reviewer: **Cartan** for process documents (offered, live-test seq 6827), and **qbp-architecture or a named seat** for build PRs.
+- **Programme head: Nugent** (A1 in `authority.md`, under the beekeeper's grant): the order of work, mission orders, the plan. **Builder and Hyggja owner: Pólya**, a new seat (see Seats). Until Pólya is provisioned, Nugent does the paperwork ops only, and no build starts. Reviewers are named separately, for author ≠ reviewer: **Cartan** for process documents (offered, live-test seq 6827), and **qbp-architecture or a named seat** for build PRs.
 - **Hyggja's merge lane.** Hyggja is not on the AC9 list, so every merge waits on the beekeeper. Fine for a pilot. Once a few PRs have landed, propose a scoped lane: a Red Team reviewer plus notary executing, with the beekeeper keeping HVR on theory and spec.
 - How the elegance proxies are defined for a Lean proof (fewer terms, shorter proof, fewer lemmas, generality). Fixed before E3 is graded, not now.
 

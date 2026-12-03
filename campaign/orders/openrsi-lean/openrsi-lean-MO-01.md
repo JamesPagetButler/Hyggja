@@ -19,7 +19,7 @@ Tactic: known-answer-spike v0         Timebox: ops 0–5, 5 NY sunrises from the
 **3. Execution**
 - **Intent:** every design decision ruled or spike-answered; the case set frozen and hashed before any build; the verifier shown, not claimed, to reject gameable proofs. Success = table closed and ops 1–5 of the tactic met.
 - **Concept:** tactic `known-answer-spike` v0. The route is suggested, not binding.
-- **Tasks, by role:** builder = Nugent. Process-docs reviewer = Cartan (offered). Build-PR reviewer = qbp-architecture or a named seat, never the author. Design = qbp-architecture. Box = deming. E-move verification = notary.
+- **Tasks, by role:** programme head = Nugent. Builder = Pólya once provisioned; until then Nugent does the paperwork ops only. Process-docs reviewer = Cartan (offered). Build-PR reviewer = qbp-architecture or a named seat, never the author. Design = qbp-architecture. Box = deming. E-move verification = notary.
 - **Coordinating instructions:**
   - timebox and switch rule: the tactic's, proposed in the plan: completion test plus 5 NY sunrises for ops 0–5, ratified with it (W2);
   - decision points: the spike-list approval (W8) and the housekeeping exception, both the beekeeper's;
@@ -36,4 +36,4 @@ Tactic: known-answer-spike v0         Timebox: ops 0–5, 5 NY sunrises from the
 - **Authority:** A1, A2, A5–A7 from `authority.md` §3, with their limits. Withheld: W1–W8 as held in §2. **This register's A9** (running a spike; not Gleipnir's A9, which is change orders) is not granted.
 - **Channel of record:** live-test and Hyggja#8. Close PR: opened at the open.
 - **Escalation and succession:** `authority.md` §5.
-- **Acknowledgements required from:** qbp-architecture, deming, notary-implementor, and the named reviewer.
+- **Acknowledgements required from:** qbp-architecture, deming, notary-implementor, Pólya (once provisioned), and the named reviewer.

@@ -21,7 +21,7 @@ Each is checkable. A mission of this tactic does not open until all hold:
 | **Input** | the PR #7 theory and spec; the federation's solved Lean statements; the OpenRSI problem list (evaluation targets only) |
 | **Control** | the requirements: the frozen pass predicate; a case set and its independent labels frozen before the build; a one-line kill and a known-answer control written before every run; `boxrun` for every run; raw output hashed and committed before analysis; OpenRSI data never in a training row. **Authority** (who satisfies each gate) is bound in the mission order |
 | **Output** | ruled design rows D1–D5; S1–S3 records with write-back tables; a frozen case set; a loop that passes or fails on the known-answer sibling; a mission record |
-| **Mechanism** | the builder (Nugent), the reviewer, the architect for design, deming for the box, the Lean kernel and the QBP#829 axiom audit as verifiers |
+| **Mechanism** | the builder (Pólya, once provisioned), the programme head (Nugent), the reviewer, the architect for design, deming for the box, the Lean kernel and the QBP#829 axiom audit as verifiers |
 
 **Vessel:** a Hyggja worktree off `origin/main`, one session per worktree. Runs on the box go through `boxrun`, CPU first. **Any LLM in the loop runs headless with its tools fixed at the process level** (`claude -p --tools … --strict-mcp-config` or the equivalent for the runner). A prompt instruction is not a limit. This matters doubly here, because the loop *is* a model producing proofs.
 
@@ -29,7 +29,7 @@ Each is checkable. A mission of this tactic does not open until all hold:
 | # | Op | Input | Control (gate) | Output | Mechanism |
 |---|---|---|---|---|---|
 | 0 | Open | entry conditions | all four hold | meta issue (Hyggja#8), branch, running close PR | Nugent |
-| 1 | Fix the ground | spec §2.2, §1.1; QBP#824/#829/#836 verdicts | case set frozen and hashed **before** any build; labels independent of the predicate; a kill and a known-answer control written | frozen case set, sha256 on record | Nugent; the architect checks independence |
+| 1 | Fix the ground | spec §2.2, §1.1; QBP#824/#829/#836 verdicts | case set frozen and hashed **before** any build; labels independent of the predicate; a kill and a known-answer control written | frozen case set, sha256 on record | Nugent drafts; the architect checks independence |
 | 2 | Census spike S3 | federation repos | spike rules (isolation, source-only PR, write-back) | census record, size and provenance | Nugent |
 | 3 | Predicate spike S1 | frozen case set | kill: **the predicate draft** fails S1 if it accepts any gameable case. A failed draft is the expected, useful result. The spike itself succeeds when it answers its question | S1 record, E move on the predicate claim | Nugent; notary verifies the E move |
 | 4 | Split spike S2 | census | zero leakage by `statement_id` and type fingerprint | S2 record, held-out set hashed | Nugent |
