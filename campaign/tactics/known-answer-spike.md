@@ -5,7 +5,7 @@
 > **Keep round-specific state out of this file.** It belongs in the mission record and Hyggja#8.
 
 ## Statement
-Nugent and the spike director close the design (rows D1–D5 on Hyggja#8) with three small spikes, S1 the pass predicate, S2 the frozen split, S3 the census, in order that a strike starts against a frozen, independent ground. The spike plan is `campaign/spikes/S1-S3-plan.md`.
+Nugent and the spike director close the design (rows **D1–D6** on Hyggja#8, each **ruled or spike-answered**) with small spikes, S1 the pass predicate, S2 the frozen split, S3 the census, S5 the statement-variant generator (D5; proposed, owner Nugent), and the architect's ruling on D6, in order that a strike starts against a frozen, independent ground. The spike plan is `campaign/spikes/S1-S3-plan.md`.
 
 ## Purpose
 Close the design (the R1 table on Hyggja#8) and then show the loop works on a **known-answer approximation** of an OpenRSI problem, before anyone points it at a real one. A known answer lets us tell a working loop from a broken one.
@@ -23,7 +23,7 @@ Each is checkable. A mission of this tactic does not open until all hold:
 |---|---|
 | **Input** | the PR #7 theory and spec; **seeds** (`interfaces.md`): `SeedProblem` (federation's solved Lean statements; the OpenRSI problem list as `eval-only`), `SeedModel` (first cycle: `BuilderVersion v0`; later cycles: strip's output), the previous cycle's failed rungs, and the `EnvPin` |
 | **Control** | the requirements: the frozen pass predicate; a case set and its independent labels frozen before the build; a one-line kill and a known-answer control written before every run; `boxrun` for every run; raw output hashed and committed before analysis; OpenRSI data never in a training row. **Authority** (who satisfies each gate) is bound in the mission order |
-| **Output** | ruled design rows D1–D5; S1–S3 records with write-back tables; a `FrozenCaseSet`; a loop that passes or fails on the known-answer sibling; a mission record |
+| **Output** | design rows D1–D6, each ruled or spike-answered; S1–S3 records with write-back tables; a `FrozenCaseSet`; a loop that passes or fails on the known-answer sibling; a mission record |
 | **Mechanism** | the builder (Pólya, once provisioned), the programme head (Nugent), the reviewer, the architect for design, deming for the box, the Lean kernel and the QBP#829 axiom audit as verifiers |
 
 **Vessel:** a Hyggja worktree off `origin/main`, one session per worktree. Runs on the box go through `boxrun`, CPU first. **Any LLM in the loop runs headless with its tools fixed at the process level** (`claude -p --tools … --strict-mcp-config` or the equivalent for the runner). A prompt instruction is not a limit. This matters doubly here, because the loop *is* a model producing proofs.
@@ -36,7 +36,7 @@ Each is checkable. A mission of this tactic does not open until all hold:
 | 2 | Census spike S3 | federation repos | spike rules (isolation, source-only PR, write-back) | census record, size and provenance | Nugent |
 | 3 | Predicate spike S1 | frozen case set | kill: **the predicate draft** fails S1 if it accepts any gameable case. A failed draft is the expected, useful result. The spike itself succeeds when it answers its question | S1 record, E move on the predicate claim | Nugent; notary verifies the E move |
 | 4 | Split spike S2 | census | zero leakage by `statement_id` and type fingerprint | S2 record, held-out set hashed | Nugent |
-| 5 | Ruling | S1–S3 records | every R1 row ruled or filed with one owner | design-closure table closed | the architect |
+| 5 | Ruling | S1–S3 and S5 records; the D6 ruling | **every R1 row D1–D6 ruled or spike-answered** (forging §2; "filed with one owner" applies only to spike write-back rows, never to an R1 row) | design-closure table closed | the architect |
 | 6 | Known-answer run (repeat) | the loop; the sibling problem | leaders (cheap) claim nothing; only a kernel-checked, predicate-accepted proof counts; until a switch rule fires | pass/fail with the compute budget | `boxrun`; Nugent |
 | 7 | Close | close checklist | below | mission record | Nugent; the reviewer |
 
@@ -73,7 +73,7 @@ Until the entry conditions hold, a mission of this tactic is capped at its paper
 **Before the merge:**
 - [ ] the tactic's completion or switch rule is **quoted**, and each clause is ticked with a link
 - [ ] every sub-issue closed with its ACs ticked and evidenced; the close PR's closes list covers every one
-- [ ] every R1 row on Hyggja#8 is ruled (linking its record) or filed with a single owner
+- [ ] every R1 row D1–D6 on Hyggja#8 is ruled or spike-answered, linking its record (a write-back row may instead be filed with a single owner, an R1 row may not)
 - [ ] every spike write-back row is merged, or filed with a single owner
 - [ ] mission record written in `campaign/missions/<folder>/README.md`, with its lessons
 - [ ] lessons sorted: tactic revision PR / best-practices PR / inter issue

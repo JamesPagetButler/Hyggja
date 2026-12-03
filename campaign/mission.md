@@ -29,7 +29,7 @@ The two feed each other. Tactic C's pass-rate curve tells tactic B what to impro
 ## The tactics that carry it (statements; each has its own file or stub)
 | | Tactic | One-sentence statement |
 |---|---|---|
-| A | `known-answer-spike` | Nugent and the spike director close the design (rows D1–D5) with three small spikes, in order that a strike starts against a frozen, independent ground. |
+| A | `known-answer-spike` | Nugent and the spike director close the design (rows D1–D6, each ruled or spike-answered) with small spikes, in order that a strike starts against a frozen, independent ground. |
 | B | `builder-build` | Pólya builds and refines the builder in a chain of strikes, each landing only when its executable specification is green and the three-row gate holds, in order that every model change is a measured gain. |
 | C | `ladder-climb` | Pólya and Nugent send cheap leaders up a ladder of known-answer rungs and certify only with kernel-checked return strokes, in order that we learn where the builder stops and why. |
 | D | `strip` | Pólya removes capability from the model piece by piece and measures what survives, in order that we learn the smallest subset that still does the work. |

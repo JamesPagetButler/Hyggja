@@ -20,4 +20,4 @@ Tactic B has a baseline (op 2) and tactic C has at least one rung whose pass rat
 3. After each cut: the three-row gate, and a record of **what was cut and what it cost**.
 4. Stop when a cut breaks a row; the last good point is the result.
 
-Gate: no cut lands unless retention and held-out hold. Everything needs deming's cleared run block, and weight work is Walk-gated.
+Gate: no cut lands unless retention and the pass rate **on the development split** hold. The frozen held-out set is touched only at the stage gates (E1 to E4), with the number of looks counted and reported (`interfaces.md` §5). Everything needs deming's cleared run block, and weight work is Walk-gated.

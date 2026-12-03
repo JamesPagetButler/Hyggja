@@ -6,7 +6,7 @@
 Which model families could be tested at our scale as `single`, `combination`, `derived`, `hybrid` or `evolved` builders, and which pass the screen in `judgment-rules.md` §2?
 
 ## Method
-A web survey by a research agent. **No downloads and no compute on the box**, so no box gate. For each candidate, record: family and kind, size, licence, whether weights are available, training and inference cost, whether anyone has used it on proofs, how it fails, and fit with the model adapter. Authors' own benchmark numbers are recorded as theirs. Candidate families to cover include: open Lean provers, ternary models, energy-based models, diffusion language models, coarse-to-fine generators such as NCM, and state-space and recurrent models.
+A web survey by a research agent. **No downloads and no compute on the box**, so no box gate. For each candidate, record: family and kind, size, licence, whether weights are available, **training cutoff and the Lean and Mathlib version trained against ("unverified" where the card is silent)**, training and inference cost, whether anyone has used it on proofs, how it fails, and fit with the model adapter. Authors' own benchmark numbers are recorded as theirs. Candidate families to cover include: open Lean provers, ternary models, energy-based models, diffusion language models, coarse-to-fine generators such as NCM, and state-space and recurrent models.
 
 **Every screen field must cite its primary source:** the licence file or the model-card URL (licence above all, then weight availability and size). A field with no primary-source citation counts as **not screened**. An agent's summary of a licence is not evidence, and the screen gates downloads.
 

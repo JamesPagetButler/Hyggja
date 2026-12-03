@@ -9,7 +9,7 @@
 - The model cache has a disk cap set with deming (proposed: about 15 GB, against 44 GB free on a disk the whole federation shares). The cap, not the count, is the binding limit.
 
 ## 2. The screen, before any download
-Licence permits our use; size is under the cap at a stated quantisation; weights are available; there is a plausible way to put it behind the model adapter (`interfaces.md` §6). A prospect that fails the screen is recorded with the reason and is never downloaded.
+Licence permits our use; size is under the cap at a stated quantisation; weights are available; there is a plausible way to put it behind the model adapter (`interfaces.md` §6); and its **training cutoff and the Lean and Mathlib version it was trained against are recorded** (a card that states none is marked "unverified"), because those decide which statements are clean for it. **Every candidate row carries both labels**, not only baselines. A prospect that fails the screen is recorded with the reason and is never downloaded.
 
 ## 3. The comparison
 Each candidate runs through the harness at the **same stated budget** as the current **high mark** (the baseline at first, then the best model so far). The comparison reads four things:

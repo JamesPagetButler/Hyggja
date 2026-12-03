@@ -55,7 +55,7 @@ S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongsid
 
 **Two contamination rules for the widened pool (Cartan, PR #11 Red Team).**
 1. **Filter the training pool against every evaluation target's fingerprint:** the ladder rungs and the OpenRSI problems, since Mathlib or Physlib may already contain them. Using an OpenRSI statement's fingerprint **as a filter** only removes rows. It is not training use of OpenRSI data, and the plan says so explicitly. Only the fingerprint is kept, never the statement text in a training row.
-2. **Baseline provers were very likely trained on Mathlib.** The held-out set is therefore drawn from **post-cutoff or federation-only statements**, with each baseline model's training cutoff recorded. If a **public** held-out statement predates a baseline's cutoff, that baseline's row is labelled **contaminated upper bound**, not a clean measurement. A **private** federation statement older than the cutoff was never in public pretraining, so it stays clean: labelling it contaminated would throw away the best held-out data (Cartan, seq 6894).
+2. **Baseline provers were very likely trained on Mathlib.** The held-out set is therefore drawn from **post-cutoff or federation-only statements**, with **every candidate row labelled with its training cutoff and the Lean and Mathlib version it was trained against** (not only baselines; where a card states no cutoff, the row says "unverified"). **Hyggja is public, so held-out statement text stays out of it: only the sha256 (or a canary string) is committed.** If a **public** held-out statement predates a baseline's cutoff, that baseline's row is labelled **contaminated upper bound**, not a clean measurement. A **private** federation statement older than the cutoff was never in public pretraining, so it stays clean: labelling it contaminated would throw away the best held-out data (Cartan, seq 6894).
 
 **Known-answer control.** Inject renamed and re-binder-ordered copies of held-out statements into the training candidates, **labelled by someone other than the fingerprint's author**. The split must catch every injected copy.
 
@@ -109,7 +109,7 @@ S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongsid
 ---
 
 ## What happens after the three
-The planning-consequence tables decide it. The architect rules op 5 (every R1 row ruled or filed with one owner). If S1 and S2 hold and S3 shows a usable pool, the builder's first slice is op 1, fixing the ground: the frozen corpus becomes the executable spec, and the harness is the strike that lands against it.
+The planning-consequence tables decide it. The architect rules op 5 (every R1 row D1–D6 ruled or spike-answered; "filed with one owner" applies only to write-back rows). If S1 and S2 hold and S3 shows a usable pool, the builder's first slice is op 1, fixing the ground: the frozen corpus becomes the executable spec, and the harness is the strike that lands against it.
 
 ## Approvals still needed before any run
 1. **The beekeeper's approval of this plan**, per spike (he has given a *preliminary* approval and asked to see it).
