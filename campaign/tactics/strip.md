@@ -8,6 +8,9 @@ Pólya removes capability from the model piece by piece and measures what surviv
 ## Open ternary starting points (2026-12-02)
 **BitNet b1.58 2B4T** (Microsoft; weights as a packed 1.58-bit inference build, a **bf16 master for training**, and a GGUF for `bitnet.cpp`), **Falcon-E** (TII; 1B and 3B ternary, described as fine-tunable) and the **TriLM / Spectra** suite (download availability to be verified). All are general models, not Lean specialists, so they test the ternary hypothesis and the bit-economics question, not proof-writing. Compressing an existing model to ternary loses a lot, and native ternary models are trained that way from the start.
 
+## Types
+Consumes a `BuilderVersion`, the pass-rate curve (it defines the retention set) and the `EnvPin`. Produces a `StripRecord` and a smaller **`BuilderVersion`**, which is the next spike's `SeedModel`, together with the rungs that now fail. This is the edge that closes the cycle (`interfaces.md` §3).
+
 ## Entry conditions
 Tactic B has a baseline (op 2) and tactic C has at least one rung whose pass rate is known.
 

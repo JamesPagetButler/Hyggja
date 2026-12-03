@@ -5,6 +5,9 @@
 ## Statement
 Pólya keeps Hyggja's toolchain, checks and records current between rounds, in order that no round starts on a stale base.
 
+## Types
+Produces the **`EnvPin`** (Lean, Mathlib and Physlib pins, CTH schema sha, harness sha), which every tactic consumes. It is the loop around the chain, not a link in it. Its lessons feed tactic revisions (`interfaces.md` §3).
+
 ## Entry conditions
 A round has closed, or the beekeeper or deming calls for it.
 

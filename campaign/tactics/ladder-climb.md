@@ -16,9 +16,9 @@ This is the first job: to *use* the builder. It follows Gleipnir's leader/return
 ## ICOM
 | Role | Content |
 |---|---|
-| **Input** | the ladder (rungs written by us from classical sources, never from OpenRSI files); the builder as it stands |
+| **Input** | the ladder (`Rung`s written by us from classical sources, never from OpenRSI files); the current **`BuilderVersion`**; the `GraphView`; the `EnvPin` |
 | **Control** | **ground fixed before leaders go out:** the frozen pass predicate and the rung's independent label. Per rung: a **one-line kill** and a **known-answer control** written first. Raw output hashed and committed before analysis. Leaders never move E toward validated. **Dart leaders** replicate on fresh seeds the first leaders never saw. A subtly false variant of each rung is a negative control (the builder must fail to prove it) |
-| **Output** | per-rung pass rate with its compute budget; CTH nodes (leaders at napkin grade, killed and parked routes kept, fizzle not refutation); an elegance shortlist for any solved rung (phase 2, proxies fixed first, no argmax) |
+| **Output** | `Attempt`s, `Proof`s and `RungRecord`s: per-rung pass rate with its compute budget, the curve (which also tells B what to improve and defines D's retention set); the failed rungs, which seed the next spike (A); CTH nodes and `ATTEMPTED`, `PRODUCED` and `IMPROVES` edges (`interfaces.md` §4); CTH nodes (leaders at napkin grade, killed and parked routes kept, fizzle not refutation); an elegance shortlist for any solved rung (phase 2, proxies fixed first, no argmax) |
 | **Mechanism** | the builder under `builder-harness`; `boxrun`; the Hyggja CTH (writes Hyggja-only; other instances read-only crossings, sha-pinned, no grade laundering) |
 
 ## Ops

@@ -17,9 +17,9 @@ This is the second job: to *build and refine* the builder agent, not just to use
 ## ICOM
 | Role | Content |
 |---|---|
-| **Input** | the frozen case set; the PR #7 theory and spec; the federation's solved Lean statements and the ladder rungs we author (training-eligible); a known-good small open model |
+| **Input** | the `FrozenCaseSet`; the PR #7 theory and spec; the federation's solved Lean statements and the ladder rungs we author (`training-eligible` `SeedProblem`s; `eval-only` never); a `SeedModel` (a known-good small open model, as `BuilderVersion v0`); the `EnvPin`; the `GraphView` spec |
 | **Control** | the **three-row gate** (frozen held-out pass rate; retention on the base model's already-solved set; restated-statement robustness with a kernel-checked equivalence proof); the pass predicate (type fingerprint, axiom audit, sandboxed proof-body-only check, and the Lean statement matched to the informal problem); OpenRSI data never in a training row; every run through `boxrun` with its run block |
-| **Output** | a harness that lands against the executable spec; a baseline record; each refinement as an edit plus an **eval record** (architect's weight-space ruling: a diff alone is not enough); a mission record |
+| **Output** | a harness that lands against the executable spec; a `BaselineRecord`; each refinement as a `StepRecord`: an edit plus an **eval record** (architect's weight-space ruling: a diff alone is not enough); each landed step a new **`BuilderVersion`**; the model adapter and the `GraphView` versions it lands; a mission record |
 | **Mechanism** | Pólya (builder); the reviewer; the architect for design; deming for the box; the Lean kernel and the QBP#829 axiom audit as verifiers |
 
 **Vessel:** Pólya's worktree off `origin/main`. Any model in the loop runs headless with tools fixed at the process level.

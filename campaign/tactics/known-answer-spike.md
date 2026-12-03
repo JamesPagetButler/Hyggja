@@ -21,9 +21,9 @@ Each is checkable. A mission of this tactic does not open until all hold:
 
 | Role | Content |
 |---|---|
-| **Input** | the PR #7 theory and spec; the federation's solved Lean statements; the OpenRSI problem list (evaluation targets only) |
+| **Input** | the PR #7 theory and spec; **seeds** (`interfaces.md`): `SeedProblem` (federation's solved Lean statements; the OpenRSI problem list as `eval-only`), `SeedModel` (first cycle: `BuilderVersion v0`; later cycles: strip's output), the previous cycle's failed rungs, and the `EnvPin` |
 | **Control** | the requirements: the frozen pass predicate; a case set and its independent labels frozen before the build; a one-line kill and a known-answer control written before every run; `boxrun` for every run; raw output hashed and committed before analysis; OpenRSI data never in a training row. **Authority** (who satisfies each gate) is bound in the mission order |
-| **Output** | ruled design rows D1–D5; S1–S3 records with write-back tables; a frozen case set; a loop that passes or fails on the known-answer sibling; a mission record |
+| **Output** | ruled design rows D1–D5; S1–S3 records with write-back tables; a `FrozenCaseSet`; a loop that passes or fails on the known-answer sibling; a mission record |
 | **Mechanism** | the builder (Pólya, once provisioned), the programme head (Nugent), the reviewer, the architect for design, deming for the box, the Lean kernel and the QBP#829 axiom audit as verifiers |
 
 **Vessel:** a Hyggja worktree off `origin/main`, one session per worktree. Runs on the box go through `boxrun`, CPU first. **Any LLM in the loop runs headless with its tools fixed at the process level** (`claude -p --tools … --strict-mcp-config` or the equivalent for the runner). A prompt instruction is not a limit. This matters doubly here, because the loop *is* a model producing proofs.
