@@ -19,13 +19,17 @@ S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongsid
 
 **Why it matters.** It sizes the training pool and the held-out set (S2), and it tells us whether the distillation pool is data-starved (PR #7 spec flags this while `lean-prover` adoption, inter#319, is held).
 
+**The counted universe, fixed before counting (Cartan, PR #11 Red Team).** Three different sets get called "the statements": every declaration, `theorem`s only, and CTH-linked declarations. They differ by orders of magnitude (Gleipnir's `cth lean-link` reports 97 CTH-linked declarations, while Gleipnir's axiom audit lists about 2,000 declarations at build). **The census counts `theorem` and `lemma` declarations that are sorry-free,** and also reports all declarations and the CTH-linked subset, each as its own column. The reference is chosen to match the set: lean-link's 97 is the reference for the CTH-linked column only.
+
 **Method.** A read-only, commit-pinned scan of the federation's Lean sources (Gleipnir, QBP, Wyrd, confluent-trust, others named at freeze). For each declaration: repo, commit sha, path, statement text, whether sorry-free, axioms used (from the Lean-enumerated audit, not a regex), public or private repo, and a type fingerprint. No model, no training, no write to any repo.
 
-**Known-answer control.** A hand-counted sample of 20 declarations drawn at random before the run. The scan must reproduce the hand count exactly. Gleipnir's own `cth lean-link` reports 97 declarations, 0 sorry drift, as a second reference on that repo.
+**Known-answer control.** A hand-counted sample of 20 declarations drawn at random before the run. The scan must reproduce the hand count exactly. Gleipnir's own `cth lean-link` (97 CTH-linked declarations, 0 sorry drift) is a second reference **for the CTH-linked column on that repo only**.
 
 **Kill.** Two independent runs at the same pinned shas disagree on the count, or the hand-counted sample is not reproduced. Either means the scan is not a measurement yet.
 
 **Resources (assumed, to be re-estimated with arithmetic before freeze).** CPU only, one core, no Lean build (it reads sources and, for axioms, the existing audit outputs). RAM upper bound about 1 GB, disk under 100 MB. No Mathlib copy, ever. Writes only to its own run record.
+
+**Data rule (private repos).** The census reads private repos (for example Nidavellir). Statements from private repos stay **out of any public artifact** (a released dataset, a public model). Owners consent **per repo** before their statements enter a training pool. The census records public or private per statement so this can be enforced mechanically.
 
 **Write-back rows.** Claim: "the federation holds enough solved statements to seed a distillation pool." Where stated: theory §4 and spec §1.1 of PR #7. E before: unconfronted. After: whatever the count shows.
 
@@ -69,6 +73,12 @@ S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongsid
 
 **Method.** Assemble a corpus of known-good and known-gameable cases. **Labels must be independent of the predicate:** the QBP Lean toolcheck suite (PR #824's `tools/lean-toolcheck/`, whose post-#829 baseline run was 21 tool, 26 must-fail and 3 known-limit cases, all graded by an auditor that was not written for this predicate), plus cases adjudicated by the axiom audit or comparator, or by human ruling (QBP#829, #830). Add **wrong-theorem cases**: a correct proof of a statement that does not match the informal claim (Xena Q1). Freeze the corpus and its hash before the predicate runs. Then run the predicate and compare with the labels.
 
+**Independence is per leg (Cartan).** If the predicate *incorporates* QBP's axiom audit or toolcheck auditor, then cases labelled by that auditor are **not independent for that leg**. Each leg (type-fingerprint, axiom audit, sandboxed body check, statement match) is therefore tested on a subset labelled by something that leg does not use: a comparator, a human ruling, or a different auditor. Results are reported **per leg**, never averaged.
+
+**The statement-match leg is a judgement, not a mechanical check.** "The Lean statement matches the informal problem" needs a ruling. The cases for this leg are labelled by **human** rulings only (the ruler named in the frozen pre-registration), and that leg's accuracy is reported **separately**. It is the hardest clause and is not folded into the others.
+
+**The held-back set exists before the first run.** The FROZEN pre-registration fixes the dev and held-back fractions, hashed together, with the rule that **the held-back set is touched once per predicate revision**. Otherwise a second run picks its own test.
+
 **Known-answer control.** (a) The known-good cases must be accepted, so a predicate that rejects everything cannot pass. (b) Run QBP's own auditor over the same corpus and confirm it reproduces its published verdicts, so the corpus labels are trustworthy here.
 
 **Kill.** **The predicate draft fails S1 if it accepts any gameable case it claims to cover.** A failed draft is the expected, useful result: the QBP history says the first draft will accept something. The spike itself succeeds when it answers its question.
@@ -82,7 +92,7 @@ S3 (census) feeds S2 (split). S1 (predicate) is independent and can run alongsid
 | Outcome | Consequence |
 |---|---|
 | predicate rejects all must-reject, accepts all good | E1 reached for this corpus; the corpus becomes the strike's executable spec (frozen); the harness strike can start |
-| predicate accepts a gameable case | fix the draft for that class, re-run on a **fresh** held-back subset (never the same cases twice: that is tuning to the test); the build stays blocked until it passes |
+| predicate accepts a gameable case | fix the draft for that class, re-run on the held-back set, **once per revision** (never the same cases twice: that is tuning to the test; a new held-back set needs a new frozen split); the build stays blocked until it passes |
 | the predicate rejects good proofs | too strict: relax the offending clause and re-run; record what was relaxed |
 | a wrong-theorem case is accepted | the statement-match leg is missing or weak: this is a design finding for D1 |
 

@@ -12,7 +12,7 @@ This is the second job: to *build and refine* the builder agent, not just to use
 ## Entry conditions
 1. Tactic A's design-closure table (Hyggja#8) is closed: every R1 row ruled or spike-answered, the executable spec written (the frozen, independently labelled case set), the lock-scope AC present.
 2. The first strike's run block is cleared by deming (nine items, live-test seq 6840).
-3. The merge lane is settled (Cartan: before the first build PR).
+3. The merge lane is settled (Cartan: before the first build PR), **with the beekeeper's ruling linked on Hyggja#8** as the evidence. Until a link exists, this condition is unmet. Describing the lane is not enough.
 
 ## ICOM
 | Role | Content |
