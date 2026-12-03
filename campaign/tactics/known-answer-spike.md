@@ -23,7 +23,7 @@ Each is checkable. A mission of this tactic does not open until all hold:
 | **Output** | ruled design rows D1–D5; S1–S3 records with write-back tables; a frozen case set; a loop that passes or fails on the known-answer sibling; a mission record |
 | **Mechanism** | the builder (Nugent), the reviewer, the architect for design, deming for the box, the Lean kernel and the QBP#829 axiom audit as verifiers |
 
-**Vessel:** a Hyggja worktree off `origin/main`, one session per worktree. Runs on the box go through `boxrun`, CPU first.
+**Vessel:** a Hyggja worktree off `origin/main`, one session per worktree. Runs on the box go through `boxrun`, CPU first. **Any LLM in the loop runs headless with its tools fixed at the process level** (`claude -p --tools … --strict-mcp-config` or the equivalent for the runner). A prompt instruction is not a limit. This matters doubly here, because the loop *is* a model producing proofs.
 
 ## Ops
 | # | Op | Input | Control (gate) | Output | Mechanism |
@@ -31,7 +31,7 @@ Each is checkable. A mission of this tactic does not open until all hold:
 | 0 | Open | entry conditions | all four hold | meta issue (Hyggja#8), branch, running close PR | Nugent |
 | 1 | Fix the ground | spec §2.2, §1.1; QBP#824/#829/#836 verdicts | case set frozen and hashed **before** any build; labels independent of the predicate; a kill and a known-answer control written | frozen case set, sha256 on record | Nugent; the architect checks independence |
 | 2 | Census spike S3 | federation repos | spike rules (isolation, source-only PR, write-back) | census record, size and provenance | Nugent |
-| 3 | Predicate spike S1 | frozen case set | kill fires on any gameable proof accepted | S1 record, E move on the predicate claim | Nugent; notary verifies the E move |
+| 3 | Predicate spike S1 | frozen case set | kill: **the predicate draft** fails S1 if it accepts any gameable case. A failed draft is the expected, useful result. The spike itself succeeds when it answers its question | S1 record, E move on the predicate claim | Nugent; notary verifies the E move |
 | 4 | Split spike S2 | census | zero leakage by `statement_id` and type fingerprint | S2 record, held-out set hashed | Nugent |
 | 5 | Ruling | S1–S3 records | every R1 row ruled or filed with one owner | design-closure table closed | the architect |
 | 6 | Known-answer run (repeat) | the loop; the sibling problem | leaders (cheap) claim nothing; only a kernel-checked, predicate-accepted proof counts; until a switch rule fires | pass/fail with the compute budget | `boxrun`; Nugent |
@@ -40,10 +40,15 @@ Each is checkable. A mission of this tactic does not open until all hold:
 Ops 1–5 are the thread. Ops 6 onward are the first strike and start only once the table is closed.
 
 ## Switch rule and timebox
-Not yet set (see `openrsi-lean.md`, "Open decisions"). Until the beekeeper sets one (W4), a mission of this tactic is capped at its paperwork ops (0 and 1's drafting) and cannot run.
+Proposed, in `openrsi-lean.md` ("Rotation, timeboxes, switch rules"), and ratified with it (W2):
+- **Ops 0–5:** completion test (every R1 row ruled, case set frozen and hashed, S1–S3 recorded) plus 5 NY sunrises.
+- **Ops 6+:** nil rule (3 loops with no movement) plus 7 NY sunrises.
+
+Until the entry conditions hold, a mission of this tactic is capped at its paperwork ops and cannot run.
 
 ## Close checklist
 **Before the merge:**
+- [ ] the tactic's completion or switch rule is **quoted**, and each clause is ticked with a link
 - [ ] every sub-issue closed with its ACs ticked and evidenced; the close PR's closes list covers every one
 - [ ] every R1 row on Hyggja#8 is ruled (linking its record) or filed with a single owner
 - [ ] every spike write-back row is merged, or filed with a single owner

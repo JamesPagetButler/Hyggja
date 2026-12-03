@@ -4,14 +4,14 @@
 
 ```
 MISSION ORDER openrsi-lean-MO-01     date: TBD · issued by Nugent (A1) · under: openrsi-lean v0 (draft)
-Tactic: known-answer-spike v0         Timebox: TBD (W4)
+Tactic: known-answer-spike v0         Timebox: ops 0–5, 5 NY sunrises from the open (proposed, ratified with the plan)
 ```
 
 **1. Situation**
 - **The problem:** the design is the map in PR #7. Hyggja#8 holds the R1 table. D1–D3 are spike-assigned, D4 is ruled (PR #7 §I4 at `bf18205`), D5 is open.
 - **The opposition:** the verifier can be gamed (QBP#824/#829/#836 history). The frozen split can leak. Frontier compute dwarfs ours.
 - **Friendly forces:** qbp-architecture (design), deming (box), notary (E moves), Cartan (offered Red Team), the `lean-prover` agent's issue history as a data source (inter#319 adoption stays held).
-- **Terrain:** the `housekeeping-before-sprint` gate is open (55 issues on 2026-12-02). Box-safety rules unchanged, every run through `boxrun`.
+- **Terrain:** the `housekeeping-before-sprint` gate is open (count on herschel's roll-call). Box-safety rules unchanged, every run through `boxrun`.
 - **Assumptions:** the beekeeper excepts this work from the housekeeping gate, or the gate reaches zero. If not, this mission stays paperwork.
 
 **2. Mission:** Nugent closes the R1 design-closure table on Hyggja#8 by the timebox, in order that a strike on the known-answer sibling starts against a frozen, independent ground.
@@ -19,9 +19,9 @@ Tactic: known-answer-spike v0         Timebox: TBD (W4)
 **3. Execution**
 - **Intent:** every design decision ruled or spike-answered; the case set frozen and hashed before any build; the verifier shown, not claimed, to reject gameable proofs. Success = table closed and ops 1–5 of the tactic met.
 - **Concept:** tactic `known-answer-spike` v0. The route is suggested, not binding.
-- **Tasks, by role:** builder = Nugent. Reviewer = to be named in the issued order (Cartan offered). Design = qbp-architecture. Box = deming. E-move verification = notary.
+- **Tasks, by role:** builder = Nugent. Process-docs reviewer = Cartan (offered). Build-PR reviewer = qbp-architecture or a named seat, never the author. Design = qbp-architecture. Box = deming. E-move verification = notary.
 - **Coordinating instructions:**
-  - timebox and switch rule: not yet set (W4);
+  - timebox and switch rule: the tactic's, proposed in the plan: completion test plus 5 NY sunrises for ops 0–5, ratified with it (W2);
   - decision points: the spike-list approval (W8) and the housekeeping exception, both the beekeeper's;
   - expected outcome, stated in advance: S1 will find at least one gameable case the first predicate draft accepts (the QBP history says it will). That is a result, not a failure;
   - limits: no run before the entry conditions hold; OpenRSI data never in a training row; every kill ruling goes to the beekeeper (no ceiling set);
@@ -33,7 +33,7 @@ Tactic: known-answer-spike v0         Timebox: TBD (W4)
 - **Dependencies:** the beekeeper's HVR on the campaign plan and tactic; PR #7 merged as the map; spike-list approval.
 
 **5. Command and signal**
-- **Authority:** A1, A2, A5–A7 from `authority.md` §3, with their limits. Withheld: W1–W8 as held in §2. A9 (running a spike) is not granted.
+- **Authority:** A1, A2, A5–A7 from `authority.md` §3, with their limits. Withheld: W1–W8 as held in §2. **This register's A9** (running a spike; not Gleipnir's A9, which is change orders) is not granted.
 - **Channel of record:** live-test and Hyggja#8. Close PR: opened at the open.
 - **Escalation and succession:** `authority.md` §5.
 - **Acknowledgements required from:** qbp-architecture, deming, notary-implementor, and the named reviewer.

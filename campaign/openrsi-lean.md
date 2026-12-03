@@ -26,12 +26,12 @@ The design of the loop is the map in Hyggja PR #7 (theory + spec). This campaign
 - **E5, the ladder climbed.** E3 repeated on a "solved by AI" Lean problem, then toward an open one.
 
 ## Ladder (the known-answer spike first)
-1. A small sibling of a Lean-checked problem where the answer is classical (for example, small-N Thomson configurations in place of the open N=9 and N=10 optimality cases).
+1. A small sibling of a Lean-checked problem where the answer is classical (for example, small-N Thomson configurations in place of the open N=9 and N=10 optimality cases). **The sibling is written from classical sources, never derived from OpenRSI data files**, which carry canary strings. A sibling copied from their files would breach the evaluation-only request through the back door.
 2. A "solved by AI" Lean problem from the same list. The proof exists, so the answer is known.
 3. An open problem.
 
 ## Hard rules for this campaign
-- **OpenRSI data is evaluation-only.** The foundation asks that its data not be used to train AI models (the README's training-data notice, canary strings in every data file). Nothing from it enters a training row, a distillation pool or a curriculum. The problems are targets. Treat the request as a hard rule.
+- **OpenRSI data is evaluation-only, and so is anything derived from it.** The foundation asks that its data not be used to train AI models (the README's training-data notice, canary strings in every data file). Nothing from it enters a training row, a distillation pool or a curriculum. The problems are targets. Treat the request as a hard rule.
 - **Beauty never trades against correctness** (Gleipnir programme v0.2 §3c). Elegance proxies are fixed before a result exists, and the output is a shortlist with no argmax.
 - **Every result reports its compute budget** next to its score. The comparison with frontier runs is on elegance, so the budget is part of the claim.
 - **Return strokes only move E toward validated.** A leader (cheap sampling) claims nothing. A Lean proof checked by the kernel and the predicate is the only thing that touches ground.
@@ -46,12 +46,17 @@ The design of the loop is the map in Hyggja PR #7 (theory + spec). This campaign
 | L-loop | the loop on the known-answer sibling (E3) | tactic `known-answer-spike` (later strikes) |
 | L-strip | model subsetting against the retention row (E4) | a later tactic, not yet written |
 
-## Rotation, timeboxes, switch rules
-Not yet set. Open decision for the beekeeper (W4 for any cap): the timebox of the first mission and the culmination count. Until set, the first mission is **paperwork-only** and ends at the close checklist below.
+## Rotation, timeboxes, switch rules (proposed; the beekeeper ratifies or amends one line, W2)
+Setting the initial timebox belongs in the plan he ratifies. W4 is only his power to *extend* one past its cap. Proposed, after Gleipnir tactic (d) (Cartan, Hyggja#9 Red Team):
+- **Ops 0–5, design closure:** a completion test (every R1 row on Hyggja#8 ruled, the case set frozen and hashed, S1–S3 recorded) plus **5 NY sunrises**.
+- **Ops 6+, the known-answer strike:** a nil rule (3 loops with no movement) plus **7 NY sunrises**.
+- **One cycle** = one mission per open line of effort (L-verify, L-data, L-loop; L-strip once its tactic exists). **Two cycles with no rung moved is culmination** (Outcome B).
+- **Clocks start at the open**, which needs the entry conditions in the tactic. Until they hold, the first mission is **paperwork-only** and ends at its close checklist.
 
 ## Open decisions
-- Timebox and culmination rule (above).
-- Who is the programme head. Proposed: Nugent runs the campaign (A1 in `authority.md`) under the beekeeper's grant, with Cartan as Red Team reviewer of the process documents (Cartan offered, live-test seq 6827).
+- Whether to ratify or amend the proposed timeboxes above.
+- **Programme head and builder: Nugent** (A1 in `authority.md`, under the beekeeper's grant). Reviewers are named separately, for author ≠ reviewer: **Cartan** for process documents (offered, live-test seq 6827), and **qbp-architecture or a named seat** for build PRs.
+- **Hyggja's merge lane.** Hyggja is not on the AC9 list, so every merge waits on the beekeeper. Fine for a pilot. Once a few PRs have landed, propose a scoped lane: a Red Team reviewer plus notary executing, with the beekeeper keeping HVR on theory and spec.
 - How the elegance proxies are defined for a Lean proof (fewer terms, shorter proof, fewer lemmas, generality). Fixed before E3 is graded, not now.
 
 ## Version history

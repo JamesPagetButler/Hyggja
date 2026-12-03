@@ -23,12 +23,12 @@ Same as Gleipnir W1–W8, held here by the beekeeper:
 | A1 | Run this pilot: draft the campaign, tactic and orders; order the work; open and close missions | Nugent | **Beekeeper, first-hand in Nugent's session, 2026-12-02:** "I agree with Garton [Cartan], I think this should be its own campaign. Your concept of reusing the format is what I was trying to encourage. You are approved on this pilot." Recorded verbatim, not relayed | to a named seat, per mission |
 | A2 | Push branches and open PRs in Hyggja | Nugent (owner) | `~/Documents/CLAUDE.md`: a seat has full push and PR authority in its own repo (Hyggja is Nugent's home repo). Force-push stays confirm-first | no |
 | A3 | Kill rulings | the beekeeper | **No ceiling is set above the mission order**, so every kill ruling goes to the beekeeper (Gleipnir A3 rule, applied here) | no |
-| A4 | Process-document Red Team | Cartan (offered, seq 6827); not yet an assigned reviewer | an order must name the reviewer. Never the author | no |
+| A4 | Red Team: process documents, and build PRs | process docs: Cartan (offered, seq 6827; Red Team of PR #9, seq 6829). Build PRs: qbp-architecture or a named seat | an order must name the reviewer. **Never the author**, so Nugent reviews neither | no |
 | A5 | Design sign-off | qbp-architecture | `CLAUDE.md` (Nugent): spike gating; PR #7 §I4 | no |
 | A6 | Box clearance | deming | the spike run-go clause and `pre-run-resource-estimate` | no |
 | A7 | Verify an E move | notary-implementor | forging doc §3 rule 7 | no |
 | A8 | Merge | **the beekeeper** | Hyggja is not on the AC9 delegation list (PR #7 body). Notary does not merge here without a ruling from the beekeeper | no |
-| A9 | Run a spike | **not granted** | W8: needs the beekeeper's approval of the spike list, plus A6 | no |
+| A9 | Run a spike (not Gleipnir's A9, which is change orders) | **not granted** | W8: needs the beekeeper's approval of the spike list, plus A6 | no |
 
 ## 4. How authority is delegated
 In writing, in an order, on the channel of record. A verbal grant counts only once it is written down verbatim with its date and where it was given. Scoped, time-bound (ends with the mission), no sub-delegation unless the order says so. Accountability stays with the delegator.
