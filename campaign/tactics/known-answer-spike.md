@@ -29,7 +29,7 @@ Each is checkable. A mission of this tactic does not open until all hold:
 | # | Op | Input | Control (gate) | Output | Mechanism |
 |---|---|---|---|---|---|
 | 0 | Open | entry conditions | all four hold | meta issue (Hyggja#8), branch, running close PR | Nugent |
-| 1 | Fix the ground | spec §2.2, §1.1; QBP#824/#829/#836 verdicts | case set frozen and hashed **before** any build; labels independent of the predicate; a kill and a known-answer control written | frozen case set, sha256 on record | Nugent drafts; the architect checks independence |
+| 1 | Fix the ground | spec §2.2, §1.1; QBP#824/#829/#836 verdicts | case set frozen and hashed **before** any build; labels independent of the predicate; **the case set checks the Lean statement against the informal problem as well as the verdict** (a predicate must not accept a correct proof of the wrong theorem; the Xena Q1 check, as in QBP#830's trusted-statements comparator); a kill and a known-answer control written | frozen case set, sha256 on record | Nugent drafts; the architect checks independence |
 | 2 | Census spike S3 | federation repos | spike rules (isolation, source-only PR, write-back) | census record, size and provenance | Nugent |
 | 3 | Predicate spike S1 | frozen case set | kill: **the predicate draft** fails S1 if it accepts any gameable case. A failed draft is the expected, useful result. The spike itself succeeds when it answers its question | S1 record, E move on the predicate claim | Nugent; notary verifies the E move |
 | 4 | Split spike S2 | census | zero leakage by `statement_id` and type fingerprint | S2 record, held-out set hashed | Nugent |
@@ -37,7 +37,27 @@ Each is checkable. A mission of this tactic does not open until all hold:
 | 6 | Known-answer run (repeat) | the loop; the sibling problem | leaders (cheap) claim nothing; only a kernel-checked, predicate-accepted proof counts; until a switch rule fires | pass/fail with the compute budget | `boxrun`; Nugent |
 | 7 | Close | close checklist | below | mission record | Nugent; the reviewer |
 
-Ops 1–5 are the thread. Ops 6 onward are the first strike and start only once the table is closed.
+Ops 1–5 are the thread. Ops 6 onward are the first strike and start only once the table is closed. **The builder's first slice is op 1, fixing the ground** (architect, live-test seq 6843, and Cartan, seq 6837): the frozen, independently labelled case set *is* the executable spec, so it comes before the harness, and the harness is the strike that lands against it.
+
+## Lock-scope AC (§4 of the forging doc), as ruled
+At least one assertion crosses the external interface against an independent reference: known-good and known-gameable proofs through the predicate, labelled from outside it (QBP#824/#829/#836 verdicts, the axiom audit or comparator, or human ruling), frozen before the build. **The interface locked is the statement as well as the verdict** (architect, seq 6843). Each test family's reference is written from classical sources (Thomson small-N published minima, the two-state and unicyclic thermodynamic uncertainty relation after Barato–Seifert, the textbook finite-dimensional adiabatic theorem) and frozen before the build.
+
+## Branches, merges and HVR (Cartan, seq 6837; open decisions for the beekeeper)
+- **Tactic branches with one batched HVR,** and Gleipnir's §1.7 / A10c rebase rule, from the start, so per-merge HVR does not become the bottleneck once a builder exists.
+- **Merge lane settled before the first build PR:** a reviewer approves and notary executes, with the beekeeper keeping HVR on theory, spec, predicate and close PRs. Until it is ruled, every merge waits on the beekeeper.
+- **Citations:** reuse Gleipnir's citation validator for Hyggja's map, and cite the statement that carries the claim.
+
+## Run block (one per run; deming's nine items, live-test seq 6840)
+Goes in the mission order or the spike pre-registration. deming clears a complete block in one reply; anything missing is a fix round.
+1. **Command** exactly as it runs: `boxrun [--gpu] --wait --priority P2 --mem-mb N --timeout S --label <name> -- bwrap-builder.sh …` (`builder-harness` for any builder-agent step).
+2. **RAM upper bound** with the arithmetic. For Lean, per-module peak. Until Nidavellir#180 lands, boxrun's `--mem-mb` counts mmap'd Mathlib `.olean` pages.
+3. **Disk upper bound:** outputs, logs, caches, any `.lake`. Never byte-copy Mathlib. Over 50% of free disk needs an explicit kill condition.
+4. **Kill conditions:** `--timeout`, the `--mem-mb` cap, an iteration or seed bound, a stop rule.
+5. **Threads:** 1 by default, `--threads 2` at most. GPU leaders: batch size, fp32.
+6. **IO:** expected write volume; start only when IO PSI `full avg60` is below 15, with `--wait`.
+7. **Concurrency:** one run at a time through the lease.
+8. **Data rule:** name the paths read and written; OpenRSI is evaluation-only.
+9. **Record:** where the run record and burst log go, and the sha256 of the frozen plan.
 
 ## Switch rule and timebox
 Proposed, in `openrsi-lean.md` ("Rotation, timeboxes, switch rules"), and ratified with it (W2):

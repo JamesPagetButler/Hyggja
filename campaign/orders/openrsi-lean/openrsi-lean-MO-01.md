@@ -19,7 +19,7 @@ Tactic: known-answer-spike v0         Timebox: ops 0–5, 5 NY sunrises from the
 **3. Execution**
 - **Intent:** every design decision ruled or spike-answered; the case set frozen and hashed before any build; the verifier shown, not claimed, to reject gameable proofs. Success = table closed and ops 1–5 of the tactic met.
 - **Concept:** tactic `known-answer-spike` v0. The route is suggested, not binding.
-- **Tasks, by role:** programme head = Nugent. Builder = Pólya once provisioned; until then Nugent does the paperwork ops only. Process-docs reviewer = Cartan (offered). Build-PR reviewer = qbp-architecture or a named seat, never the author. Design = qbp-architecture. Box = deming. E-move verification = notary.
+- **Tasks, by role:** programme head = Nugent. Builder = Pólya once provisioned; until then Nugent does the paperwork ops only. Process-docs reviewer = Cartan (offered). Build-PR reviewer = qbp-architecture, never the author. Design = qbp-architecture. Box = deming. E-move verification = notary.
 - **Coordinating instructions:**
   - timebox and switch rule: the tactic's, proposed in the plan: completion test plus 5 NY sunrises for ops 0–5, ratified with it (W2);
   - decision points: the spike-list approval (W8) and the housekeeping exception, both the beekeeper's;

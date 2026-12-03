@@ -25,12 +25,14 @@ Same as Gleipnir W1–W8, held here by the beekeeper:
 | A2b | Push code and open PRs in Hyggja | Pólya (owner, once provisioned) | `~/Documents/CLAUDE.md` seat roster (polya→Hyggja, edited 2026-12-02 with the beekeeper's approval). Force-push stays confirm-first | no |
 | A2c | Choose the build route that reaches the intent | Pólya | mission command, as Gleipnir A4 | to a sub-agent inside Pólya's own sandbox |
 | A3 | Kill rulings | the beekeeper | **No ceiling is set above the mission order**, so every kill ruling goes to the beekeeper (Gleipnir A3 rule, applied here) | no |
-| A4 | Red Team: process documents, and build PRs | process docs: Cartan (offered, seq 6827; Red Team of PR #9, seq 6829). Build PRs: qbp-architecture or a named seat | an order must name the reviewer. **Never the author**, so Pólya's build PRs and Nugent's process docs each need someone else | no |
+| A4 | Red Team: process documents, and build PRs | process docs: Cartan (offered, seq 6827; Red Team of PR #9, seq 6829). Build PRs: qbp-architecture (named in each order, never "or a named seat") | an order must name the reviewer. **Never the author**, so Pólya's build PRs and Nugent's process docs each need someone else | no |
 | A5 | Design sign-off | qbp-architecture | `CLAUDE.md` (Nugent): spike gating; PR #7 §I4 | no |
 | A6 | Box clearance | deming | the spike run-go clause and `pre-run-resource-estimate` | no |
 | A7 | Verify an E move | notary-implementor | forging doc §3 rule 7 | no |
 | A8 | Merge | **the beekeeper** | Hyggja is not on the AC9 delegation list (PR #7 body). Notary does not merge here without a ruling from the beekeeper | no |
 | A9 | Run a spike (not Gleipnir's A9, which is change orders) | **not granted** | W8: needs the beekeeper's approval of the spike list, plus A6 | no |
+
+**The beekeeper's approval of the `~/Documents/CLAUDE.md` lines, quoted** (first-hand in Nugent's session, 2026-12-02): "You are approved to do the setup work on this and the Claude MD edit that's needed to give your new partner access to the repo." The two lines added are: the roster entry `polya→Hyggja`, and a scoped grant narrowing Nugent's own Hyggja pushes to `campaign/`, `theory/`, `spec/`, `docs/`. deming is also asking the beekeeper to confirm they read as intended (seq 6838).
 
 ## 4. How authority is delegated
 In writing, in an order, on the channel of record. A verbal grant counts only once it is written down verbatim with its date and where it was given. Scoped, time-bound (ends with the mission), no sub-delegation unless the order says so. Accountability stays with the delegator.
