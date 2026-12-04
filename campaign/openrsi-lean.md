@@ -3,6 +3,8 @@
 > Grade: napkin (a process design). Status: **DRAFT v0, not ratified** (ratifying a campaign plan is W2, the beekeeper's HVR). Author: Nugent. Tracking: Hyggja#8.
 > Formats reuse Gleipnir's campaign pilot (`Gleipnir/campaign/`: README, `node0.md`, `orders.md`, `authority.md`, `tactics/work/TEMPLATE.md`), on purpose: reuse the formats, not the campaign. The shared pieces are tracked on edda#116.
 
+> **Mission and tactics:** the one-sentence mission and the tactic statements are in `mission.md`. The spike plan is `spikes/S1-S3-plan.md`.
+
 ## Source of this campaign
 Beekeeper, first-hand in Nugent's session, 2026-12-02: "I agree with Garton [Cartan], I think this should be its own campaign. Your concept of reusing the format is what I was trying to encourage. You are approved on this pilot." Recorded verbatim, per `authority.md` §4.
 
