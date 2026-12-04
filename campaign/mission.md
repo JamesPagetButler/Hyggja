@@ -17,7 +17,7 @@ The two feed each other. Tactic C's pass-rate curve tells tactic B what to impro
 
 ## Intent
 - **Purpose:** find out, honestly and cheaply, whether a verifier-gated small model can climb toward real physics-maths problems when the box and the budget are tiny next to a frontier run. The test is **correctness first**, then how well it is done, judged on three ideals: **beauty**, **elegance** and **intelligence**. Correctness is a gate, not a weight: a proof is accepted only if the kernel and the predicate accept it, with a clean axiom audit and a Lean statement that matches the informal problem. Nothing is traded for it, and the three ideals are judged only on proofs that pass. Their definitions are the beekeeper's to set and are being taken to inter; until they land, this mission uses Gleipnir's rule that elegance is phase 2 and that beauty never trades against correctness, and it fixes any proxy for the three before looking at results.
-- **Key tasks:** (1) close the design with spikes S1–S3 (the plan is `spikes/S1-S3-plan.md`); (2) land the harness against a frozen, independently labelled case set; (3) baseline a known-good small open model, which holds Sindri when it passes the gate and earns Brokkr at round 1's close (`interfaces.md` §12); (4) refine and keep only measured gains; (5) climb the ladder, leader by leader; (6) strip what the model does not need.
+- **Key tasks:** (1) close the design with spikes S1–S3 (the plan is `spikes/S1-S3-plan.md`); (2) land the harness against a frozen, independently labelled case set; (3) baseline a known-good small open model, which holds Sindri when it passes the gate and earns Brokkr at round 1's close, its own measured record being the anchor (`interfaces.md` §12); (4) refine and keep only measured gains; (5) climb the ladder, leader by leader; (6) strip what the model does not need.
 - **End state that counts as success:** the intermediate end states E1–E4 in `openrsi-lean.md`. E5 (a real OpenRSI problem) is the long goal. No plan can schedule it, and nothing here predicts it falls.
 
 ## What this mission will not do
@@ -42,7 +42,7 @@ Rotation, timeboxes and switch rules are in `openrsi-lean.md` (proposed) and eac
 ## Version history
 | Version | Date | Change |
 |---|---|---|
-| v0 | 2026-12-02 | first draft |
 | v0.3 | 2026-12-04 | the baseline earns the title Brokkr; the leader is Sindri (beekeeper) |
 | v0.2 | 2026-12-03 | correctness named first, as a gate; link to `interfaces.md` (beekeeper) |
 | v0.1 | 2026-12-03 | judgment clause widened from elegance to beauty, elegance and intelligence (beekeeper); definitions pending on inter |
+| v0 | 2026-12-02 | first draft |

@@ -131,14 +131,20 @@ It does not define beauty, elegance or intelligence. Those definitions are the b
 | **Sindri** | the **nightly**: the current leader, the model that holds the high mark. Usable, not promised stable. | passes the correctness gate (both layers, `judgment-rules.md` §3) at the round's stated budget and is the leader under `judgment-rules.md` §4 |
 | **Brokkr** | the **stable**: the last round's leader, the version that can be used. | at a round's close, the holder of Sindri is promoted **only after** the round's held-out stage gate has been read (looks counted) and its record is complete |
 
-**How the first round goes (beekeeper's ruling).** Round 1 runs the seed model untitled. When it passes the gate it holds **Sindri**, being the only leader. At round close it **earns Brokkr, and its measured record becomes the baseline.** Until then the baseline numbers are the seed's own measured record, taken before the title exists.
+**How the first round goes (beekeeper's ruling).** Round 1 runs the seed model untitled. When it passes the gate it holds **Sindri**, being the only leader. At round close it **earns Brokkr, and its measured record becomes the baseline.**
 
-**From round 2.** At a round's open, Sindri and Brokkr are the same version. A new mark (`judgment-rules.md` §4) moves Sindri. At close, Brokkr moves to the current Sindri if it passed the stage gate. A candidate that fails the gate never holds a title, and a Sindri that is later shown to fail the gate loses it. The **cumulative check** (`judgment-rules.md` §3) is against the **first Brokkr's** record.
+- **The anchor.** The baseline is the **seed's own measured record, named by its identity hash**, and it never moves. The **cumulative check** (`judgment-rules.md` §3) runs against this anchor record, whoever first earns Brokkr, so a refinement made in round 1 cannot shift it. Before any title exists, the anchor is still the seed's record, taken before the title.
+- **What "passes the gate" means for the seed.** Round 1 has no earlier mark, so the non-inferiority leg has nothing to compare with and is **not applied to the seed**. The seed passes the **absolute** layers instead, on **every scored case**: the kernel, the predicate, a clean axiom audit and the statement-match ruling, with a complete hash record. Non-inferiority starts with the **first challenger**, measured against the seed.
+- **A seed that fails.** If the seed fails the absolute layers, no title is awarded. The round closes **with no titles, recorded as such**, and the cumulative check still has its anchor, the seed's own record.
+
+**From round 2.** At a round's open, Sindri and Brokkr are the same version. A new mark (`judgment-rules.md` §4) moves Sindri. At close, Brokkr moves to the current Sindri if it passed the stage gate. A candidate that fails the gate never holds a title.
+
+**When a title is lost.** If a holder is later shown to fail the gate, the title **reverts to the most recent earlier holder whose record still passes the gate**, and is **vacant** if there is none. This applies to both Sindri and Brokkr. The loss and the reversion are **dated CTH entries**. If the **anchor** model is later shown to fail the gate, the **cumulative check is void until the beekeeper re-anchors**, and it does not quietly carry on.
 
 **Rules.** At most one Sindri and one Brokkr at any time. A hosted-part or hosted-lineage builder is a control and holds no title (§7). A title is a statement about the record, so it never overrides the correctness gate.
 
 ## Version history
 | Version | Date | Change |
 |---|---|---|
-| v0.1 | 2026-12-04 | §12: titles Sindri (nightly) and Brokkr (stable), identity and hash record (beekeeper) |
+| v0.1 | 2026-12-04 | §12: titles Sindri (nightly) and Brokkr (stable), identity and hash record (beekeeper); anchor record, seed gate, failed seed, title loss and reversion (Cartan and architect at 426cf42) |
 | v0 | 2026-12-03 | first draft (beekeeper's direction, same day) |
