@@ -139,12 +139,13 @@ It does not define beauty, elegance or intelligence. Those definitions are the b
 
 **From round 2.** At a round's open, Sindri and Brokkr are the same version. A new mark (`judgment-rules.md` §4) moves Sindri. At close, Brokkr moves to the current Sindri if it passed the stage gate. A candidate that fails the gate never holds a title.
 
-**When a title is lost.** If a holder is later shown to fail the gate, the title **reverts to the most recent earlier holder whose record still passes the gate**, and is **vacant** if there is none. This applies to both Sindri and Brokkr. The loss and the reversion are **dated CTH entries**. If the **anchor** model is later shown to fail the gate, the **cumulative check is void until the beekeeper re-anchors**, and it does not quietly carry on.
+**When a title is lost.** If a holder is later shown to fail the gate, **or a provisional reach-based mark is demoted when re-judged** (`judgment-rules.md` §4), the title **reverts to the most recent earlier holder whose record still passes the gate**, and is **vacant** if there is none. This applies to both Sindri and Brokkr. The loss and the reversion are **dated CTH entries**. If the **anchor** model is later shown to fail the gate, the **cumulative check is void until the beekeeper re-anchors**, and it does not quietly carry on.
 
 **Rules.** At most one Sindri and one Brokkr at any time. A hosted-part or hosted-lineage builder is a control and holds no title (§7). A title is a statement about the record, so it never overrides the correctness gate.
 
 ## Version history
 | Version | Date | Change |
 |---|---|---|
+| v0.2 | 2026-12-04 | a demoted provisional mark loses its title by the same reversion rule (architect and Cartan at a09dfce) |
 | v0.1 | 2026-12-04 | §12: titles Sindri (nightly) and Brokkr (stable), identity and hash record (beekeeper); anchor record, seed gate, failed seed, title loss and reversion (Cartan and architect at 426cf42) |
 | v0 | 2026-12-03 | first draft (beekeeper's direction, same day) |
