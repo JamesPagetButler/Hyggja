@@ -11,7 +11,7 @@ A tactic may consume only (a) a **seed type**, (b) a type produced by a tactic u
 |---|---|---|
 | `SeedProblem` | `statement_sha`, `lean_statement`, `informal_source`, `label`, `label_source`, **`role`** = `eval-only`, `training-eligible`, `trained-on` or `dev`, `origin` = `classical` / `federation` / `openrsi` | An OpenRSI problem is always `eval-only`. **No training-input type accepts `eval-only`**, so the data rule is checkable, not a promise. **A rung that enters a training row (or anything derived from it) is re-typed `trained-on`, with the `BuilderVersion` that first saw it** (`first_trained_by`). **`dev` is the development split, carved once from `training-eligible` material and then re-typed so it is never a training row** (selection and judgment only). From then on a `trained-on` rung counts in the retention row and never on the ladder's held-out curve, because its pass rate then measures retention, not climbing. The ladder curve reports only rungs no ancestor version trained on. The `ATTEMPTED` edges carry `builder_version`, so this is checkable from the CTH. |
 | `SeedModel` | `id`, `source`, `license`, `weights_sha`, `quant` | An open prover, or a ternary starting point. |
-| `BuilderVersion` | everything in `SeedModel`, plus `kind`, `parents[]`, `parts[]` (§7), `edit_hash`, `eval_record`, `gate_rows` | **A subtype of `SeedModel`.** The open prover we start from is `BuilderVersion v0`, provenance `external`, no edits. So strip's output and the original seed have the same shape. |
+| `BuilderVersion` | everything in `SeedModel`, plus `kind`, `parents[]`, `parts[]` (§7), `edit_hash`, `eval_record`, `gate_rows`, `identity` and `title` (§12) | **A subtype of `SeedModel`.** The open prover we start from is `BuilderVersion v0`, provenance `external`, no edits. So strip's output and the original seed have the same shape. |
 | `EnvPin` | `lean`, `mathlib`, `physlib`, `cth_schema_sha`, `harness_sha` | Produced by housekeeping (E), consumed by every tactic. |
 | `FrozenCaseSet` | `sha256`, `cases[]` (each a `SeedProblem`), independent labels | Produced by A. Never changes after freeze. **Hyggja is public: held-out statement text is never committed here, only its sha256 or a canary.** |
 | `Rung` | a `SeedProblem` plus `ladder_position`, `kill`, `control` | Written from classical sources. |
@@ -119,7 +119,32 @@ Tactic E's **enable** group checks, before each round, which gaps are open and w
 ## 11. What this does not do yet
 It does not define beauty, elegance or intelligence. Those definitions are the beekeeper's and are going to inter. It does not fix the CTH schema. It does not make any tactic file's ICOM rows authoritative: those still say what they said, with the type names added.
 
+## 12. Titles: Sindri and Brokkr
+*Origin: the beekeeper, 2026-12-04. Sindri and Brokkr are the dwarf smiths of the Norse myth; the pair names the nightly and the stable leader.*
+
+**Identity comes first.** Every model that is tested has an **identity**: its **type and version** (for example, "Goedel-Prover-V2-8B, revision R, quantisation Q") and a **hash record** (weights sha, source URL and revision, licence, quantisation, harness sha, `EnvPin`, the gate rows). This is the strong statement of which model was tested. A model with no title is a **seed model** (round 1) or a **candidate** (later rounds), named by its identity and nothing else.
+
+**Titles are earned, never assigned.** `BuilderVersion.title` is `none`, `sindri` or `brokkr`, and every title change is a dated entry that stays on the CTH after the weights are deleted.
+
+| Title | Meaning | How it is earned |
+|---|---|---|
+| **Sindri** | the **nightly**: the current leader, the model that holds the high mark. Usable, not promised stable. | passes the correctness gate (both layers, `judgment-rules.md` §3) at the round's stated budget and is the leader under `judgment-rules.md` §4 |
+| **Brokkr** | the **stable**: the last round's leader, the version that can be used. | at a round's close, the holder of Sindri is promoted **only after** the round's held-out stage gate has been read (looks counted) and its record is complete |
+
+**How the first round goes (beekeeper's ruling).** Round 1 runs the seed model untitled. When it passes the gate it holds **Sindri**, being the only leader. At round close it **earns Brokkr, and its measured record becomes the baseline.**
+
+- **The anchor.** The baseline is the **seed's own measured record, named by its identity hash**, and it never moves. The **cumulative check** (`judgment-rules.md` §3) runs against this anchor record, whoever first earns Brokkr, so a refinement made in round 1 cannot shift it. Before any title exists, the anchor is still the seed's record, taken before the title.
+- **What "passes the gate" means for the seed.** Round 1 has no earlier mark, so the non-inferiority leg has nothing to compare with and is **not applied to the seed**. The seed passes the **absolute** layers instead. **Every case the seed is credited with clears all four layers** (the kernel, the predicate, a clean axiom audit and the statement-match ruling), and a case that fails any layer counts as a failure, never a pass. The seed need not prove every case in the scored set: it must reach a **minimum number of credited passes, fixed before the round in the frozen plan and posted with its sha**, and its hash record must be complete. A seed below the minimum earns no title. Non-inferiority starts with the **first challenger**, measured against the seed.
+- **A seed that fails.** If the seed fails the absolute layers, no title is awarded. The round closes **with no titles, recorded as such**, and the cumulative check still has its anchor, the seed's own record.
+
+**From round 2.** At a round's open, Sindri and Brokkr are the same version. A new mark (`judgment-rules.md` §4) moves Sindri. At close, Brokkr moves to the current Sindri if it passed the stage gate. A candidate that fails the gate never holds a title.
+
+**When a title is lost.** If a holder is later shown to fail the gate, the title **reverts to the most recent earlier holder whose record still passes the gate**, and is **vacant** if there is none. This applies to both Sindri and Brokkr. The loss and the reversion are **dated CTH entries**. If the **anchor** model is later shown to fail the gate, the **cumulative check is void until the beekeeper re-anchors**, and it does not quietly carry on.
+
+**Rules.** At most one Sindri and one Brokkr at any time. A hosted-part or hosted-lineage builder is a control and holds no title (§7). A title is a statement about the record, so it never overrides the correctness gate.
+
 ## Version history
 | Version | Date | Change |
 |---|---|---|
+| v0.1 | 2026-12-04 | §12: titles Sindri (nightly) and Brokkr (stable), identity and hash record (beekeeper); anchor record, seed gate, failed seed, title loss and reversion (Cartan and architect at 426cf42) |
 | v0 | 2026-12-03 | first draft (beekeeper's direction, same day) |
