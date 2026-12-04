@@ -12,15 +12,15 @@
 Licence permits our use; size is under the cap at a stated quantisation; weights are available; there is a plausible way to put it behind the model adapter (`interfaces.md` §6); and its **training cutoff and the Lean and Mathlib version it was trained against are recorded** (a card that states none is marked "unverified"), because those decide which statements are clean for it. **Every candidate row carries both labels**, not only baselines. A prospect that fails the screen is recorded with the reason and is never downloaded.
 
 ## 3. The comparison
-Each candidate runs through the harness at the **same stated budget** as the current **high mark** (the baseline at first, then the best model so far). The comparison reads four things:
-1. **Correctness.** A gate, not a weight. It has two layers, both required: the proof is correct (kernel, predicate, axiom audit) and the statement is faithful (the human-ruled statement-match leg). A candidate must be **non-inferior** to the mark on correctness: a **pre-stated margin δ**, a **paired comparison** on the same statements, seeds and budget as the mark (a paired test on per-statement pass or fail), with δ, the statement count and the seeds fixed **before the round**. "Within noise" is never decided after the fact. The comparison runs on the **development split**, and the frozen held-out set is touched only at stage gates, with the number of looks counted and reported. **Cumulative check:** a new mark must also be non-inferior to the **original baseline** (one extra row, no extra runs), so correctness cannot drift down a chain of steps that are each within δ.
+Each candidate runs through the harness at the **same stated budget** as the current **high mark**: the model that holds **Sindri** (`interfaces.md` §12). In round 1 there is no Sindri yet, so the mark is the seed model's own measured record, taken before the title exists. The comparison reads four things:
+1. **Correctness.** A gate, not a weight. It has two layers, both required: the proof is correct (kernel, predicate, axiom audit) and the statement is faithful (the human-ruled statement-match leg). A candidate must be **non-inferior** to the mark on correctness: a **pre-stated margin δ**, a **paired comparison** on the same statements, seeds and budget as the mark (a paired test on per-statement pass or fail), with δ, the statement count and the seeds fixed **before the round**. "Within noise" is never decided after the fact. The comparison runs on the **development split**, and the frozen held-out set is touched only at stage gates, with the number of looks counted and reported. **Cumulative check:** a new mark must also be non-inferior to the **original baseline**, the first Brokkr's record (one extra row, no extra runs), so correctness cannot drift down a chain of steps that are each within δ.
    - **The statement-faithfulness layer is a property of the case, not of the model**, as long as the harness supplies the Lean statement. It is ruled once per case set (the S1 statement-match ruling), not per candidate. It becomes per-model only if a candidate writes its own statements (autoformalisation), which is **out of scope** here.
 2. **Beauty, 3. elegance, 4. intelligence.** Judged only on proofs that pass the gate, using proxies and questions **fixed before looking at results**, with **no argmax** and no single collapsed score.
 
 ## 4. The outcomes
 | Outcome | Condition | What happens |
 |---|---|---|
-| **New mark** | passes the gate (including the cumulative check), and either **(a) clearly better on at least one** of the three ideals and no worse on the others, or **(b) equal on all four and cheaper** (smaller size or less compute at the stated budget) | it becomes the high mark; the old mark is kept as a challenger or deleted by §5 |
+| **New mark** | passes the gate (including the cumulative check), and either **(a) clearly better on at least one** of the three ideals and no worse on the others, or **(b) equal on all four and cheaper** (smaller size or less compute at the stated budget) | it becomes the high mark and takes **Sindri**; the old mark is kept as a challenger or deleted by §5 |
 | **Mixed profile** | passes the gate, better on one ideal and worse on another | a **judgment call** (§6). It stays in the cadre, not downloaded again, until ruled |
 | **Dominated** | fails the gate, or passes it and is better on none **and not cheaper** | **deleted** (weights only; the record stays, §7) |
 
@@ -50,5 +50,6 @@ Tactic E re-runs the candidate census each housekeeping phase and diffs it again
 ## Version history
 | Version | Date | Change |
 |---|---|---|
+| v0.2 | 2026-12-04 | the high mark is the holder of Sindri; the cumulative check is against the first Brokkr (`interfaces.md` §12) |
 | v0.1 | 2026-12-03 | Cartan's changes at 2ad60be: non-inferiority margin and paired design, cumulative baseline check, faithfulness is per case, dev-split-only judgment and samples, cost as a tie-break, every candidate mixed until definitions land, rater rules |
 | v0 | 2026-12-03 | first draft, from the beekeeper's direction |
