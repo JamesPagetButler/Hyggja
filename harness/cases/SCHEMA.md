@@ -1,14 +1,14 @@
-# Case-set schema: op 1, fixing the ground (DRAFT v0, local, not pushed)
+# Case-set schema: op 1, fixing the ground (DRAFT v0)
 
 > Grade: napkin (a design). Author: polya (builder). Tracking: Hyggja#8, tactic `known-answer-spike` op 1.
-> Status: **local draft**. No PR is opened until the beekeeper says go. Labels are **not** written by the predicate's authors (polya, Nugent): they come from QBP verdicts, the axiom audit or a comparator, or a named human ruler. The architect checks independence; Nugent reviews as programme head.
+> Status: **draft v0 for review** (beekeeper go, 2026-12-05). Labels are **not** written by the predicate's authors (polya, Nugent): they come from QBP verdicts, the axiom audit or a comparator, or a named human ruler. The architect checks independence; Nugent reviews as programme head.
 
 ## 1. Two corpora (they are different objects)
 
 | Corpus | What it is for | Where the text lives | In CI? |
 |---|---|---|---|
 | **Predicate corpus** (`PredicateCase`) | S1: does the §2.2 predicate accept the good cases and reject the gameable and wrong-theorem ones? Later, the strike-1 harness's executable specification and its regression guard | in this repo, in full (none of it is evaluation data) | yes |
-| **Evaluation split** (`SeedProblem`, `role` = held-out or dev) | S2: measuring a builder | **not in this repo**: Hyggja is public. The repo holds the sha256 and a canary only. The text lives in a private store (to be decided: a local-only path or a private repo) | sha checks only |
+| **Evaluation split** (`SeedProblem`, `role` = held-out or dev) | S2: measuring a builder | **not in this repo**: Hyggja is public. The repo holds the sha256 and a canary only. The text lives only at `~/.hyggja-private/heldout/` (0700/0600, outside any git repo; ruled live-test seq 7084 architect, 7085 deming), read only by the grading harness via a bwrap `--ro-bind` at a counted, logged look; builder and candidate sandboxes never bind it. Text is quoted by manifest id only, never in a PR, issue, bus message or external call | sha checks only |
 
 A case is in one corpus or the other, never both. The predicate corpus must not contain any statement from the evaluation split (checked by `statement_sha` and by type fingerprint).
 
@@ -58,6 +58,6 @@ Freezing is a hash and nothing more: no Lean, no model. The manifest's `set_sha2
 UTF-8, LF line endings, trailing whitespace stripped, a single final newline. Nothing semantic: two statements that differ in their binder names still get different shas. Equivalence across renaming is the job of the type fingerprint (leg 1) and of the D5 variants, not of this hash.
 
 ## 5. Open questions (not mine to settle)
-1. Where the evaluation split's text is stored privately (Nugent and the architect).
+1. ~~Where the evaluation split's text is stored privately~~ **Settled:** `~/.hyggja-private/heldout/`, sha manifest in the repo (seq 7084/7085, §1). Still open: the one offline backup (beekeeper's call).
 2. Who rules statement match, independently of Nugent and polya (the beekeeper and the director).
 3. Which external replay tool (`lean4checker` or a comparator) we pin, so it can be recorded as a crossing. It is not yet installed on the box (tactic E).
