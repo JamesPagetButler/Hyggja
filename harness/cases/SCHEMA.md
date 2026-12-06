@@ -28,17 +28,31 @@ expected:          object   one verdict per leg, each accept | reject | known_li
   axiom_audit
   sandbox_body
   statement_match
-label_source:      object   per leg: who or what set the expected verdict
-  <leg>: { kind: qbp_toolcheck | axiom_audit | comparator | human_ruling,
+label_source:      object   per leg: who or what set the expected verdict. Omitted for a leg whose
+                            expected verdict is n/a; REQUIRED for known_limit (e.g. ref = QBP#836)
+  <leg>: { kind: tool_output | fixture_expectation | human_ruling,   (reporting field only)
+           artifact: { repo, sha, path }     tool_output / fixture_expectation: the pinned
+                                             artifact that produced the verdict (tool_output)
+                                             or holds the human-written expectation (fixture)
            ref: "<repo>@<sha>:<path> | issue/comment url",
-           ruler: "<seat or person, for human_ruling only>" }
+           ruler: "<seat or person>"         human_ruling: who ruled; fixture_expectation:
+                                             the fixture's author(s) }
 split              enum     dev | held_back      (S1: held_back is touched once per predicate revision)
 notes              string
 ```
 
-**Independence rule (checked mechanically at freeze):** for each leg, a case's `label_source.<leg>.kind` must not be a tool that the predicate uses *for that leg*. Example: if leg 2 incorporates `LeanAxiomAudit.lean`, then a leg-2 label of kind `axiom_audit` is not independent and the case cannot count for leg 2. The freeze script refuses to hash a set that breaks this rule, and reports per-leg counts of eligible cases.
+**Independence rule (checked mechanically at freeze, against the manifest's `predicate` block, §3).** For each case and each leg L whose `label_source.L` is present, the label is **ineligible for L** if any of these hold:
 
-**`known_limit`** marks a hole that has been acknowledged and is not a must-reject (QBP#836's olean-substitution class, while it stays open). These cases are reported, never scored.
+1. **Artifact identity (`tool_output`).** `artifact`, or anything it is declared to invoke (the transitive closure of `crossings[].uses`), appears in `predicate.legs.L`. Identity is (repo, path, sha256 of the file), not `kind` and not the name. So a `qbp_toolcheck` output used as a leg-2 label is ineligible if the toolcheck invokes `LeanAxiomAudit.lean` and leg 2 uses it.
+2. **Authors.** For `human_ruling` the `ruler`, and for `fixture_expectation` every listed author, must not be in `predicate.authors` (polya, nugent).
+3. **Leg-4 ruler.** For L = `statement_match` (a human leg), the label's ruler or author must not be the ruler named in `predicate.legs.statement_match`.
+4. **Undeclared.** A `tool_output` whose artifact is not in `crossings` (so its `uses` is unknown) is ineligible; declare it first.
+
+A `fixture_expectation` is a human-written expected verdict in a tool's own test suite (e.g. QBP's toolcheck fixtures: 21 tool / 26 must-fail / 3 known-limit, written and reviewed by QBP seats), cited by `artifact` at a sha. It is independent of that tool's *output*, so rule 1 does not apply to it; rules 2 and 3 do.
+
+Ineligible cases stay in the set (they still run as regression cases) but don't count toward that leg. The freeze script reports per-leg eligible counts and refuses to hash a set where any `label_source` is malformed or any rule cannot be evaluated (e.g. a missing `predicate` block). Until the beekeeper names the leg-4 ruler, `statement_match` reports **0 eligible**, not blank.
+
+**`known_limit`** marks a hole that has been acknowledged and is not a must-reject (QBP#836's olean-substitution class, while it stays open). These cases are reported, never scored, and still carry a `label_source` so they stay traceable.
 
 ## 3. The frozen manifest (`cases/predicate/MANIFEST.json`)
 
@@ -46,12 +60,24 @@ notes              string
 schema_version, frozen_at (UTC), frozen_by,
 files: [{path, sha256, n_cases}],
 split_fractions: {dev, held_back}, split_seed,
+predicate: {
+  revision: "<repo>@<sha>",                # the predicate the set is frozen against
+  authors: ["polya", "nugent"],
+  legs: {                                  # what each leg uses: artifacts, or a human ruler
+    type_match:      [{repo, sha, path, sha256}],
+    axiom_audit:     [{repo, sha, path, sha256}],
+    sandbox_body:    [{repo, sha, path, sha256}],
+    statement_match: [{ruler: "<named by the beekeeper>"}]   # empty until named
+  }
+},
 per_leg_eligible_counts: {type_match, axiom_audit, sandbox_body, statement_match},
-crossings: [{repo, sha, path, sha256}]     # vendored QBP toolcheck and auditor, sha-pinned
+                                           # reported only; the S1 pre-registration sets the minimum per leg
+crossings: [{repo, sha, path, sha256,      # vendored QBP toolcheck and auditor, sha-pinned
+             uses: [{repo, path, sha256}]}]  # what this artifact invokes, for rule 1's closure
 set_sha256                                 # sha256 over the sorted file hashes; posted on Hyggja#8
 ```
 
-Freezing is a hash and nothing more: no Lean, no model. The manifest's `set_sha256` is what the S1 pre-registration cites.
+Freezing is a hash plus the §2 independence check, and nothing more: no Lean, no model. The manifest's `set_sha256` is what the S1 pre-registration cites.
 
 ## 4. Normalisation for `statement_sha`
 
