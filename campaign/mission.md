@@ -44,9 +44,9 @@ Rotation, timeboxes and switch rules are in `openrsi-lean.md` (proposed) and eac
 ## Version history
 | Version | Date | Change |
 |---|---|---|
+| v0.5 | 2026-12-06 | the three definitions are in `judgment-rules.md` §3b (beekeeper, 2026-12-05) |
 | v0.4 | 2026-12-04 | the effort is named `spike-lean-builder` (beekeeper) |
 | v0.3 | 2026-12-04 | the baseline earns the title Brokkr; the leader is Sindri (beekeeper) |
 | v0.2 | 2026-12-03 | correctness named first, as a gate; link to `interfaces.md` (beekeeper) |
-| v0.2 | 2026-12-06 | the three definitions are in `judgment-rules.md` §3b (beekeeper, 2026-12-05) |
 | v0.1 | 2026-12-03 | judgment clause widened from elegance to beauty, elegance and intelligence (beekeeper); definitions pending on inter |
 | v0 | 2026-12-02 | first draft |
