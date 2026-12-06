@@ -22,7 +22,7 @@ Tactic: known-answer-spike v0         Timebox: ops 0–5, 5 NY sunrises from the
 - **Tasks, by role:** programme head = Nugent. Builder = Pólya (provisioned, A2b). Merges into `tactic/known-answer-spike` = notary-implementor (A8b); Nugent reviews and holds no merge right. Process-docs reviewer = Cartan. Build-PR reviewer = qbp-architecture, never the author. Design = qbp-architecture. Box = deming. E-move verification = notary.
 - **Coordinating instructions:**
   - timebox and switch rule: the tactic's, proposed in the plan: completion test plus 5 NY sunrises for ops 0–5, ratified with it (W2);
-  - decision points: the spike-list approval (W8) and the housekeeping exception, both the beekeeper's;
+  - decision points, the beekeeper's: the spike-list approval (W8), the housekeeping exception, **the labelling ruler for the statement-match leg (named with the director) and the offline backup of the held-out store**;
   - expected outcome, stated in advance: S1 will find at least one gameable case the first predicate draft accepts (the QBP history says it will). That is a result, not a failure;
   - limits: no run before the entry conditions hold; OpenRSI data never in a training row; every kill ruling goes to the beekeeper (no ceiling set);
   - information requirements: `authority.md` §6.
@@ -30,7 +30,7 @@ Tactic: known-answer-spike v0         Timebox: ops 0–5, 5 NY sunrises from the
 **4. Sustainment**
 - **Box:** no run planned in this mission until the entry conditions hold. First runs are CPU only (Lean kernel checks, hashing). The written disk and RAM estimate, with a kill condition, goes to deming before any run, including Mathlib `.olean` memory.
 - **Budgets:** no GPU, no Gemini rounds, no spend.
-- **Dependencies:** the beekeeper's HVR on the campaign plan and tactic (done); PR #7 merged as the map (done); the spike-list approval, a **conditional go** (2026-12-04) whose condition, the judgment rules, merged in #14, and which is **not a run-go**; deming's box clearance; basic CI (Hyggja#22) before the first spike run (beekeeper, 2026-12-06).
+- **Dependencies:** the beekeeper's HVR on the campaign plan and tactic (done); PR #7 merged as the map (done); the spike-list approval, a **conditional go** (2026-12-04) whose condition, the judgment rules, merged in #14, and which is **not a run-go**; deming's box clearance; basic CI (Hyggja#22) before op 2, the first spike run (beekeeper, 2026-12-06); **the external replay tool pinned and installed** (tactic E; the Thompson vet via deming; not on the box yet); the Mathlib read-only mount at the federation pin (deming, seq 7083).
 
 **5. Command and signal**
 - **Authority:** A1, A2, A5–A7 from `authority.md` §3, with their limits, and A8b for notary's merges into the tactic branch (A8b is in force since #17 merged at `b1db245`; the register row's stale "PROPOSED" label is corrected in #23). Withheld: W1–W8 as held in §2. **This register's A9** (running a spike; not Gleipnir's A9, which is change orders) is not granted.
