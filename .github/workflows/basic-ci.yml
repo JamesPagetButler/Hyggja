@@ -1,0 +1,60 @@
+# Hyggja basic CI (Hyggja#22). The beekeeper's ruling (2026-12-06, relayed by nugent at live-test seq 7166):
+# "Basic ci is reasonable, but not required during setup, it should be in place before the first spike is run".
+# So this is an entry condition for the first spike run (row 5 on #18). It gives notary's inter#269 `ci_green`
+# predicate a real check on every PR, in place of a reviewer's N/A.
+#
+# One job, stdlib Python only, no Lean, no network beyond checkout:
+#   1. action pins  - scripts/check_action_pins.py, vendored byte-identical from Gleipnir (see its PROVENANCE
+#                     line in scripts/README.md): every `uses:` is pinned to a 40-hex sha + tag comment.
+#   2. repo checks  - scripts/check_repo.py: no conflict markers; relative Markdown links resolve; no tracked
+#                     path under a private/held-out directory; harness/cases JSONL parses, and held_back cases
+#                     carry no statement text (SCHEMA.md §1, R3 option a).
+#   3. unit tests   - tests/test_check_repo.py (14 tests, a clean and a red case per check).
+#   4. mutants      - tests/mutants_check_repo.sh: disabling any one check must turn the suite red.
+# A draft PR fails at once (red, never a green skip), the same rule as Gleipnir's CI (Gleipnir#140).
+#
+# Lean builds are NOT here. They join when the harness has Lean code, with their own resource estimate.
+#
+# Resource note (workspace hard gate `pre-run-resource-estimate`): measured on the box under boxrun, 1 core:
+# unit tests 0.2 s, mutants < 5 s, repo check < 1 s; RSS well under 100 MB; disk is only temp git repos (< 1 MB).
+# Far inside an ubuntu-latest runner. timeout-minutes 5 is the kill condition.
+
+name: Basic CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  push:
+    branches: [main, 'tactic/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: basic-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  basic:
+    name: Basic checks (pins / repo / tests / mutants)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Draft PRs stay red
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: |
+          echo "::error::draft PR: checks not run, so this stays red. Mark the PR ready to run them."
+          exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Action pins
+        run: python3 scripts/check_action_pins.py --root .
+      - name: Repo checks
+        run: python3 scripts/check_repo.py --root .
+      - name: Unit tests
+        run: |
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+          python3 -m unittest discover -s tests -v
+      - name: Mutants
+        run: bash tests/mutants_check_repo.sh
