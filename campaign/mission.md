@@ -2,6 +2,8 @@
 
 > Grade: napkin (a process design). Status: **DRAFT v0**, for the beekeeper's read (he asked for "a clear statement of your mission and a refined set of statements for each of the tactics", 2026-12-02). Author: Nugent. Tracking: Hyggja#8. Supersedes nothing: it sharpens `openrsi-lean.md`.
 
+> **Spike name: `spike-lean-builder`** (beekeeper, 2026-12-04): the name of the whole effort. Sindri (nightly) and Brokkr (stable) are titles held by models inside it (`interfaces.md` §12).
+
 ## The mission, in one sentence
 **Nugent (programme head) and Pólya (builder) build a small local Lean-proof builder, starting from an open prover and shrinking and refining it with a verifier-gated loop, and show with independently labelled evidence how high it climbs a ladder of known-answer physics-maths problems toward an OpenRSI-Physics Lean problem, correct first, and then judged on beauty, elegance and intelligence at a reported compute budget; in order that the federation learns whether a small, verifier-gated model can do this work, and which parts of a model it actually needs.**
 
@@ -42,6 +44,7 @@ Rotation, timeboxes and switch rules are in `openrsi-lean.md` (proposed) and eac
 ## Version history
 | Version | Date | Change |
 |---|---|---|
+| v0.4 | 2026-12-04 | the effort is named `spike-lean-builder` (beekeeper) |
 | v0.3 | 2026-12-04 | the baseline earns the title Brokkr; the leader is Sindri (beekeeper) |
 | v0.2 | 2026-12-03 | correctness named first, as a gate; link to `interfaces.md` (beekeeper) |
 | v0.1 | 2026-12-03 | judgment clause widened from elegance to beauty, elegance and intelligence (beekeeper); definitions pending on inter |
