@@ -47,7 +47,7 @@ Each candidate runs through the harness at the **same stated budget** as the cur
 9. **Which split.** Choose and refine on the **dev split**. A **reach-based new mark is confirmed on the held-out stage gate**, as one counted look, with α spent across the looks (§3 item 1).
    - **Each fresh held-out slice is frozen, and its sha256 posted, before any training row of that round exists.** It is disjoint, by `statement_id` and by type fingerprint, from **every training row of every earlier round** (spec §1.1, the S2 rule).
 10. **No argmax and no best-of-seeds.** The seed set is fixed before the round, every seed is reported, and the result is the pre-stated aggregate.
-11. **Budget is metered by the harness**, never self-reported: tokens, wall time and GPU, including retries and any search. A hosted part holds no title (`interfaces.md` §7, §12). **Cost is reported as a separate axis**, a frontier of cost against reach, never blended into one score.
+11. **Budget is metered and capped by the harness** (the run is stopped at the stated per-case budget), never self-reported: tokens, wall time and GPU, including retries and any search. A hosted part holds no title (`interfaces.md` §7, §12). **Cost is reported as a separate axis**, a frontier of cost against reach, never blended into one score.
 12. **Audit.** A random sample of credited proofs is read by a human each round for statement faithfulness, and the second blind rater of §6 reads a sample of them.
 13. **Reach is not beauty, elegance or intelligence.** Those stay out of the reach formula and are judged only on passing proofs, as in §6.
 
