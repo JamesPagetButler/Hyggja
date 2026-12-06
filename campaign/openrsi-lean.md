@@ -71,7 +71,7 @@ Setting the initial timebox belongs in the plan he ratifies. W4 is only his powe
 - Whether to ratify or amend the proposed timeboxes above.
 - **Programme head: Nugent** (A1 in `authority.md`, under the beekeeper's grant): the order of work, mission orders, the plan. **Builder and Hyggja owner: Pólya**, a new seat (see Seats). Until Pólya is provisioned, Nugent does the paperwork ops only, and no build starts. Reviewers are named separately, for author ≠ reviewer: **Cartan** for process documents (offered, live-test seq 6827), and **qbp-architecture or a named seat** for build PRs.
 - **Hyggja's merge lane, to settle before the first build PR (Cartan, seq 6837).** Hyggja is not on the AC9 list, so every merge waits on the beekeeper. Until it is ruled, every merge waits on the beekeeper. **Settle before the first build PR:** a scoped lane in which a reviewer approves and notary executes, with the beekeeper keeping HVR on theory, spec, predicate and close PRs.
-- How the elegance proxies are defined for a Lean proof (fewer terms, shorter proof, fewer lemmas, generality). Fixed before E3 is graded, not now.
+- ~~How the elegance proxies are defined for a Lean proof.~~ Defined (`judgment-rules.md` §3b, `judging-pipeline.md` §2): proof-term size and script length on the same statement; generality moved to beauty (beekeeper, 2026-12-05). The scorer is frozen before E3 is graded.
 
 ## Version history
 | Version | Date | Change |
