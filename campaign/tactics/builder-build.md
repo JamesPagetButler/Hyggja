@@ -37,6 +37,8 @@ This is the second job: to *build and refine* the builder agent, not just to use
 
 **A repeating op** (3) exits on a switch rule below.
 
+**Staged build (polya item 9).** Round 1 needs only the seed's four absolute layers and the minimum credited-pass count (`interfaces.md` §12). The reach test (families, Holm correction, stratified permutation, the classifier) is **round-2 readiness under tactic E**, built when a challenger exists, not a gate on the strike-1 harness.
+
 ## Switch rule and timebox
 Proposed, ratified with the plan: a **nil rule** (3 loops with no gain on any gate row) plus **7 NY sunrises** per strike mission. A mission may close early when its strike lands.
 
