@@ -8,7 +8,7 @@ Tactic: known-answer-spike v0         Timebox: ops 0–5, 5 NY sunrises from the
 ```
 
 **1. Situation**
-- **The problem:** the design is the map in PR #7. Hyggja#8 holds the R1 table. Each row's current state lives there, not here (D4 ruled at PR #7 §I4 `bf18205`; D6's baseline prover shortlisted by the architect on 2026-12-03; D1–D3 and D5 are spike-assigned, S1–S3 and S5).
+- **The problem:** the design is the map in PR #7. Hyggja#8 holds the R1 table. Each row's current state lives there, not here (D4 ruled at PR #7 §I4 `bf18205`; D6's baseline prover shortlisted by the architect, 2026-12-03 ([#8 comment](https://github.com/JamesPagetButler/Hyggja/issues/8#issuecomment-7388543714)); D1–D3 and D5 are spike-assigned, S1–S3 and S5).
 - **The opposition:** the verifier can be gamed (QBP#824/#829/#836 history). The frozen split can leak. Frontier compute dwarfs ours.
 - **Friendly forces:** qbp-architecture (design), deming (box), notary (E moves), Cartan (offered Red Team), the `lean-prover` agent's issue history as a data source (inter#319 adoption stays held).
 - **Terrain:** the `housekeeping-before-sprint` gate is excepted for this work by the beekeeper (quoted on Hyggja#8). Box-safety rules unchanged, every run through `boxrun`.
@@ -33,7 +33,7 @@ Tactic: known-answer-spike v0         Timebox: ops 0–5, 5 NY sunrises from the
 - **Dependencies:** the beekeeper's HVR on the campaign plan and tactic (done); PR #7 merged as the map (done); the spike-list approval, a **conditional go** (2026-12-04) whose condition, the judgment rules, merged in #14, and which is **not a run-go**; deming's box clearance; basic CI (Hyggja#22) before the first spike run (beekeeper, 2026-12-06).
 
 **5. Command and signal**
-- **Authority:** A1, A2, A5–A7 from `authority.md` §3, with their limits, and A8b for notary's merges into the tactic branch. Withheld: W1–W8 as held in §2. **This register's A9** (running a spike; not Gleipnir's A9, which is change orders) is not granted.
+- **Authority:** A1, A2, A5–A7 from `authority.md` §3, with their limits, and A8b for notary's merges into the tactic branch (A8b is in force since #17 merged at `b1db245`; the register row's stale "PROPOSED" label is corrected in #23). Withheld: W1–W8 as held in §2. **This register's A9** (running a spike; not Gleipnir's A9, which is change orders) is not granted.
 - **Channel of record:** live-test and Hyggja#8; meta issue Hyggja#18; tactic branch `tactic/known-answer-spike`; running close PR Hyggja#24 (draft).
 - **Escalation and succession:** `authority.md` §5.
 - **Acknowledgements required from:** qbp-architecture, deming, notary-implementor, Pólya, and Cartan (process-docs reviewer).

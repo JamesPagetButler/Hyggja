@@ -11,12 +11,12 @@ Nugent and the spike director close the design (rows **D1–D6** on Hyggja#8, ea
 Close the design (the R1 table on Hyggja#8) and then show the loop works on a **known-answer approximation** of an OpenRSI problem, before anyone points it at a real one. A known answer lets us tell a working loop from a broken one.
 
 ## Entry conditions
-Each is checkable. A mission of this tactic does not open until all hold:
+Each is checkable. **Conditions 1–4 gate the open** of a mission of this tactic. **Condition 5 gates the first spike run, not the open** (the beekeeper's words, below):
 1. `housekeeping-before-sprint` is at zero, **or** the beekeeper has explicitly excepted this work (quoted verbatim on Hyggja#8).
 2. The spike list is approved by the beekeeper (W8) and recorded on Hyggja#8.
 3. deming's box clearance is posted on the channel of record, against a written disk and RAM estimate with a kill condition (`pre-run-resource-estimate`).
 4. The campaign plan and this tactic are ratified (W2, the beekeeper's HVR on the PR).
-5. **Basic CI is in place (Hyggja#22) before the first spike is run**, not before setup (beekeeper, first-hand in Nugent's session, 2026-12-06: "Basic ci is reasonable,  but not required during setup, it should be in place before the first spike is run"). During setup the reviewer states `ci_green` N/A on doc-only PRs, citing this line and #22.
+5. **Gates the first spike run, not the open:** basic CI is in place (Hyggja#22) before the first spike is run, not before setup (beekeeper, first-hand in Nugent's session, 2026-12-06: "Basic ci is reasonable,  but not required during setup, it should be in place before the first spike is run"). **Carve-out, bounded (needs notary-implementor's written acceptance, since it changes how one inter#269 predicate is evaluated):** until #22 merges, the reviewer may state `ci_green` N/A, citing this line and #22, on a **doc-only** PR only. It **ends when #22 merges**, and it **never applies to a PR that touches code or `.github/`**.
 
 ## ICOM
 
