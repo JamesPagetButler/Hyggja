@@ -14,7 +14,7 @@ A case is in one corpus or the other, never both. The predicate corpus must not 
 - **At freeze (sha only, no Lean):** no `statement_sha` is shared between the two corpora.
 - **Fingerprint disjointness (a named harness step, `check-disjoint`):** this elaborates statements to compare type fingerprints, so it needs Lean and the private text. The grading harness runs it under `boxrun`, holding the `--ro-bind` of the private store, after deming's box-safety clearance. Its result (pass/fail, the counts, the harness sha, and the run's boxrun label) is recorded in the manifest's `disjointness` field (§3). A set without a passing `disjointness` record is frozen but **not usable** by S1.
 
-**`held_back` cases (R3, option a: enforced, not procedural).** The predicate corpus's `dev` split is public in full. Its `held_back` split is not: like the evaluation split, its `statement_lean`, `informal_claim` and `candidate_body` live only in the private store, under `~/.hyggja-private/heldout/predicate/`, and the repo carries each held-back case's metadata (`case_id`, `family`, `attack_class`, `expected`, `label_source`, the shas). The held-back cases are chosen and labelled by someone other than the predicate's authors (the leg-4 ruler, or a seat the beekeeper names). The predicate's authors never open those files; only the harness reads them, at a counted look. *Residual, stated plainly:* the box is shared, so a seat reading the private path is prevented by the 7084 rule and the logged-read discipline, not by file permissions against that seat. The mount-level guarantee covers the builder and candidate sandboxes, not the seats.
+**`held_back` cases (R3, option a: enforced, not procedural).** The predicate corpus's `dev` split is public in full. Its `held_back` split is not: like the evaluation split, its `statement_lean`, `informal_claim` and `candidate_body` live only in the private store, under `~/.hyggja-private/heldout/predicate/`, and the repo carries each held-back case's metadata (`case_id`, `family`, `attack_class`, `expected`, `label_source`, the shas). The held-back cases are chosen and labelled by someone other than the predicate's authors and, for their `statement_match` labels, other than the leg-4 ruler (rule 3 would make that ruler's leg-4 labels ineligible): a seat or person the beekeeper names. The predicate's authors never open those files; only the harness reads them, at a counted look. *Residual, stated plainly:* the box is shared, so a seat reading the private path is prevented by the 7084 rule and the logged-read discipline, not by file permissions against that seat. The mount-level guarantee covers the builder and candidate sandboxes, not the seats.
 
 ## 2. `PredicateCase` (one JSON object per line, `cases/predicate/*.jsonl`)
 
@@ -53,7 +53,7 @@ notes              string
 1. **Artifact identity (`tool_output`).** `artifact`, or anything it is declared to invoke (the transitive closure of `crossings[].uses`), appears in `predicate.legs.L`. Identity is (repo, path, sha256 of the file), not `kind` and not the name. So a `qbp_toolcheck` output used as a leg-2 label is ineligible if the toolcheck invokes `LeanAxiomAudit.lean` and leg 2 uses it.
 2. **Authors.** For `human_ruling` the `ruler`, and for `fixture_expectation` every listed author, must not be in `predicate.authors` (polya, nugent).
 3. **Leg-4 ruler.** For L = `statement_match` (a human leg), the label's ruler or author must not be the ruler named in `predicate.legs.statement_match`.
-4. **Undeclared.** A `tool_output` whose artifact is not in `crossings` (so its `uses` is unknown) is ineligible; declare it first.
+4. **Undeclared or unverified.** A `tool_output` whose artifact is not in `crossings` (so its `uses` is unknown) is ineligible; declare it first. A crossing whose `uses_verified_by` is missing, or whose `who` is a predicate author, counts as undeclared: the closure in rule 1 is only as good as `uses`, which the authors write by hand.
 5. **Statement match is human-only (S1 plan, R1).** For L = `statement_match`, any `kind` other than `human_ruling`, or a `ruler` that is empty, `nugent` or `polya`, is not merely ineligible: the freeze script **refuses** the set.
 
 A `fixture_expectation` is a human-written expected verdict in a tool's own test suite (e.g. QBP's toolcheck fixtures: 21 tool / 26 must-fail / 3 known-limit, written and reviewed by QBP seats), cited by `artifact` at a sha. It is independent of that tool's *output*, so rule 1 does not apply to it; rules 2 and 3 do.
@@ -87,7 +87,8 @@ per_leg_eligible_counts: {type_match, axiom_audit, sandbox_body, statement_match
 per_leg_minimums: {...}, known_good_floor: N,   # copied from the S1 pre-registration; freeze refuses below them
 disjointness: {status: pass | fail | not_run, counts, harness: "<repo>@<sha>", boxrun_label},
 crossings: [{repo, sha, path, sha256,      # vendored QBP toolcheck and auditor, sha-pinned
-             uses: [{repo, path, sha256}]}]  # what this artifact invokes, for rule 1's closure
+             uses: [{repo, path, sha256}],   # what this artifact invokes, for rule 1's closure
+             uses_verified_by: {who, how}}]  # who checked `uses` (not a predicate author) and how
 set_sha256                                 # sha256 over the sorted file hashes; posted on Hyggja#8
 ```
 
