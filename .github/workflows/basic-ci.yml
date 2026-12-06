@@ -9,8 +9,9 @@
 #   2. repo checks  - scripts/check_repo.py: no conflict markers; relative Markdown links resolve; no tracked
 #                     path under a private/held-out directory; harness/cases JSONL parses, and held_back cases
 #                     carry no statement text (SCHEMA.md §1, R3 option a).
-#   3. unit tests   - tests/test_check_repo.py (14 tests, a clean and a red case per check).
-#   4. mutants      - tests/mutants_check_repo.sh: disabling any one check must turn the suite red.
+#   3. unit tests   - tests/test_check_repo.py (16 tests, a clean and a red case per check; split fails closed).
+#   4. mutants      - tests/mutants_check_repo.sh: 6 mutants (each check, the split enum, the held-back
+#                     fields); disabling any one guard must turn the suite red.
 # A draft PR fails at once (red, never a green skip), the same rule as Gleipnir's CI (Gleipnir#140).
 #
 # Lean builds are NOT here. They join when the harness has Lean code, with their own resource estimate.

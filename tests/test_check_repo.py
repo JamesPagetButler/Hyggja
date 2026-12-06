@@ -100,6 +100,16 @@ class CheckRepoTests(unittest.TestCase):
                            json.dumps({"case_id": "pc-3", "split": "held_back", field: "secret"}) + "\n")
                 self.assertEqual(self.r.checks()[0], ["cases"])
 
+    def test_split_typo_red(self):
+        self.r.add("harness/cases/predicate/e.jsonl",
+                   json.dumps({"case_id": "pc-5", "split": "held-back", "statement_lean": "secret"}) + "\n")
+        self.assertEqual(self.r.checks()[0], ["cases"])
+
+    def test_split_missing_red(self):
+        self.r.add("harness/cases/predicate/f.jsonl",
+                   json.dumps({"case_id": "pc-6", "statement_lean": "secret"}) + "\n")
+        self.assertEqual(self.r.checks()[0], ["cases"])
+
     def test_bad_json_red(self):
         self.r.add("harness/cases/predicate/c.jsonl", '{"case_id": "pc-4",\n')
         self.assertEqual(self.r.checks()[0], ["cases"])

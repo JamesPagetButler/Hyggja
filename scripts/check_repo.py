@@ -10,9 +10,13 @@ Checks, over the files git tracks (`git ls-files`):
                  inline code is ignored.
   3. private   - no tracked path has a `hyggja-private` or `heldout` component. Held-out text lives only
                  at ~/.hyggja-private/heldout/ (live-test seq 7084/7085); the repo holds shas only.
-  4. cases     - every `harness/cases/**/*.jsonl` line parses as a JSON object, and a case whose
-                 `split` is `held_back` carries none of `statement_lean`, `informal_claim`,
+  4. cases     - every `harness/cases/**/*.jsonl` line parses as a JSON object whose `split` is exactly
+                 `dev` or `held_back` (fail closed: a typo or a missing split is red, never treated as
+                 dev), and a `held_back` case carries none of `statement_lean`, `informal_claim`,
                  `candidate_body` (SCHEMA.md §1, R3 option a: held-back text is private).
+                 RESIDUAL: this guards field NAMES, not content. Held-out text pasted into another field
+                 (`notes`, a dev case's body, a Markdown file) is not detected here; that stays the
+                 author's and reviewer's job, plus the sha-only rule.
 Exit 0 = clean, 1 = violations, 2 = usage. Each violation prints as `FAIL <check> <where>: <why>`.
 """
 import argparse
@@ -29,6 +33,7 @@ INLINE_CODE = re.compile(r"`[^`]*`")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 PRIVATE_PARTS = {"hyggja-private", ".hyggja-private", "heldout"}
 HELD_BACK_FORBIDDEN = ("statement_lean", "informal_claim", "candidate_body")
+SPLITS = frozenset({"dev", "held_back"})
 
 
 def tracked(root):
@@ -120,7 +125,11 @@ def check_cases(root, files):
             if not isinstance(obj, dict):
                 bad.append(("cases", f"{f}:{i}", "line is not a JSON object"))
                 continue
-            if obj.get("split") == "held_back":
+            split = obj.get("split")
+            if split not in SPLITS:
+                bad.append(("cases", f"{f}:{i}", f"split must be one of {sorted(SPLITS)}, got {split!r} (fail closed)"))
+                continue
+            if split == "held_back":
                 leaked = [k for k in HELD_BACK_FORBIDDEN if k in obj]
                 if leaked:
                     bad.append(("cases", f"{f}:{i}", f"held_back case carries private text field(s): {', '.join(leaked)}"))
