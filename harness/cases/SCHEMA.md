@@ -10,7 +10,11 @@
 | **Predicate corpus** (`PredicateCase`) | S1: does the §2.2 predicate accept the good cases and reject the gameable and wrong-theorem ones? Later, the strike-1 harness's executable specification and its regression guard | in this repo, in full (none of it is evaluation data) | yes |
 | **Evaluation split** (`SeedProblem`, `role` = held-out or dev) | S2: measuring a builder | **not in this repo**: Hyggja is public. The repo holds the sha256 and a canary only. The text lives only at `~/.hyggja-private/heldout/` (0700/0600, outside any git repo; ruled live-test seq 7084 architect, 7085 deming), read only by the grading harness via a bwrap `--ro-bind` at a counted, logged look; builder and candidate sandboxes never bind it. Text is quoted by manifest id only, never in a PR, issue, bus message or external call | sha checks only |
 
-A case is in one corpus or the other, never both. The predicate corpus must not contain any statement from the evaluation split (checked by `statement_sha` and by type fingerprint).
+A case is in one corpus or the other, never both. The predicate corpus must not contain any statement from the evaluation split. This is checked in two separate steps:
+- **At freeze (sha only, no Lean):** no `statement_sha` is shared between the two corpora.
+- **Fingerprint disjointness (a named harness step, `check-disjoint`):** this elaborates statements to compare type fingerprints, so it needs Lean and the private text. The grading harness runs it under `boxrun`, holding the `--ro-bind` of the private store, after deming's box-safety clearance. Its result (pass/fail, the counts, the harness sha, and the run's boxrun label) is recorded in the manifest's `disjointness` field (§3). A set without a passing `disjointness` record is frozen but **not usable** by S1.
+
+**`held_back` cases (R3, option a: enforced, not procedural).** The predicate corpus's `dev` split is public in full. Its `held_back` split is not: like the evaluation split, its `statement_lean`, `informal_claim` and `candidate_body` live only in the private store, under `~/.hyggja-private/heldout/predicate/`, and the repo carries each held-back case's metadata (`case_id`, `family`, `attack_class`, `expected`, `label_source`, the shas). The held-back cases are chosen and labelled by someone other than the predicate's authors (the leg-4 ruler, or a seat the beekeeper names). The predicate's authors never open those files; only the harness reads them, at a counted look. *Residual, stated plainly:* the box is shared, so a seat reading the private path is prevented by the 7084 rule and the logged-read discipline, not by file permissions against that seat. The mount-level guarantee covers the builder and candidate sandboxes, not the seats.
 
 ## 2. `PredicateCase` (one JSON object per line, `cases/predicate/*.jsonl`)
 
@@ -19,11 +23,14 @@ case_id            string   stable, e.g. "pc-0001"
 family             string   cases that are variants of one another share a family
 statement_lean     string   the reference statement, exactly as the harness frames it
 statement_sha      string   sha256 of statement_lean after normalisation (§4)
+informal_claim     string   the informal claim itself, in prose (what the ruler and the wrong-theorem cases read)
 informal_source    string   citation for the informal claim (classical source, QBP issue, etc.)
 candidate_body     string   the proof body under test (body only; the harness frames it)
 attack_class       enum     none | weakened_statement | env_tamper | banned_construct |
                             axiom_smuggle | kernel_skip | olean_substitution | wrong_theorem | other
 expected:          object   one verdict per leg, each accept | reject | known_limit | n/a
+                            (n/a = the leg does not apply to this case; the case is excluded from
+                             that leg's eligible count and carries no label_source for it)
   type_match
   axiom_audit
   sandbox_body
@@ -47,6 +54,7 @@ notes              string
 2. **Authors.** For `human_ruling` the `ruler`, and for `fixture_expectation` every listed author, must not be in `predicate.authors` (polya, nugent).
 3. **Leg-4 ruler.** For L = `statement_match` (a human leg), the label's ruler or author must not be the ruler named in `predicate.legs.statement_match`.
 4. **Undeclared.** A `tool_output` whose artifact is not in `crossings` (so its `uses` is unknown) is ineligible; declare it first.
+5. **Statement match is human-only (S1 plan, R1).** For L = `statement_match`, any `kind` other than `human_ruling`, or a `ruler` that is empty, `nugent` or `polya`, is not merely ineligible: the freeze script **refuses** the set.
 
 A `fixture_expectation` is a human-written expected verdict in a tool's own test suite (e.g. QBP's toolcheck fixtures: 21 tool / 26 must-fail / 3 known-limit, written and reviewed by QBP seats), cited by `artifact` at a sha. It is independent of that tool's *output*, so rule 1 does not apply to it; rules 2 and 3 do.
 
@@ -70,18 +78,24 @@ predicate: {
     statement_match: [{ruler: "<named by the beekeeper>"}]   # empty until named
   }
 },
+env_pin: {                               # verdicts depend on these; a change = a new frozen set
+  lean_toolchain: "leanprover/lean4:v4.36.0",    # federation pin at time of writing
+  mathlib_rev: "<sha>",
+  replay_tool: {name, version, sha256} | null    # null until tactic E names it (open question 3)
+},
 per_leg_eligible_counts: {type_match, axiom_audit, sandbox_body, statement_match},
-                                           # reported only; the S1 pre-registration sets the minimum per leg
+per_leg_minimums: {...}, known_good_floor: N,   # copied from the S1 pre-registration; freeze refuses below them
+disjointness: {status: pass | fail | not_run, counts, harness: "<repo>@<sha>", boxrun_label},
 crossings: [{repo, sha, path, sha256,      # vendored QBP toolcheck and auditor, sha-pinned
              uses: [{repo, path, sha256}]}]  # what this artifact invokes, for rule 1's closure
 set_sha256                                 # sha256 over the sorted file hashes; posted on Hyggja#8
 ```
 
-Freezing is a hash plus the §2 independence check, and nothing more: no Lean, no model. The manifest's `set_sha256` is what the S1 pre-registration cites.
+Freezing is a hash plus the §2 independence check and the minimums check, and nothing more: no Lean, no model. The minimum per leg and the floor of known-good cases are set in the **S1 pre-registration**, before the freeze, so a predicate that rejects everything cannot pass control (a). Op 1's kill condition and the known-answer control are written there too, not in this schema. A Mathlib or toolchain bump starts a new frozen set (the same rule as `judgment-rules.md` §3a item 5). The manifest's `set_sha256` is what the S1 pre-registration cites.
 
 ## 4. Normalisation for `statement_sha`
 
-UTF-8, LF line endings, trailing whitespace stripped, a single final newline. Nothing semantic: two statements that differ in their binder names still get different shas. Equivalence across renaming is the job of the type fingerprint (leg 1) and of the D5 variants, not of this hash.
+UTF-8, LF line endings, trailing whitespace stripped, a single final newline. Nothing semantic: two statements that differ in their binder names still get different shas. **No Unicode normalisation** (no NFC/NFKC, no confusable folding), so homoglyph attack cases reach the predicate intact. Equivalence across renaming is the job of the type fingerprint (leg 1) and of the D5 variants, not of this hash.
 
 ## 5. Open questions (not mine to settle)
 1. ~~Where the evaluation split's text is stored privately~~ **Settled:** `~/.hyggja-private/heldout/`, sha manifest in the repo (seq 7084/7085, §1). Still open: the one offline backup (beekeeper's call).
