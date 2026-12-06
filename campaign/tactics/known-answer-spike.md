@@ -1,6 +1,6 @@
 # Tactic: known-answer-spike (v0, 2026-12-02)
 
-> Type: work. Grade: napkin (a process design). Maturity: draft. Author: Nugent. Tracking: Hyggja#8.
+> Type: work. Grade: napkin (a process design). Maturity: ratified (the beekeeper's merge of #9, confirmed 2026-12-06 on Hyggja#8). Author: Nugent. Tracking: Hyggja#8.
 > Changing an op, gate or timebox is a rule change: beekeeper HVR (W2). Shape copied from `Gleipnir/campaign/tactics/work/TEMPLATE.md`.
 > **Keep round-specific state out of this file.** It belongs in the mission record and Hyggja#8.
 
@@ -16,6 +16,7 @@ Each is checkable. A mission of this tactic does not open until all hold:
 2. The spike list is approved by the beekeeper (W8) and recorded on Hyggja#8.
 3. deming's box clearance is posted on the channel of record, against a written disk and RAM estimate with a kill condition (`pre-run-resource-estimate`).
 4. The campaign plan and this tactic are ratified (W2, the beekeeper's HVR on the PR).
+5. **Basic CI is in place (Hyggja#22) before the first spike is run**, not before setup (beekeeper, first-hand in Nugent's session, 2026-12-06: "Basic ci is reasonable,  but not required during setup, it should be in place before the first spike is run"). During setup the reviewer states `ci_green` N/A on doc-only PRs, citing this line and #22.
 
 ## ICOM
 
@@ -90,3 +91,4 @@ Until the entry conditions hold, a mission of this tactic is capped at its paper
 | Version | Date | Change |
 |---|---|---|
 | v0 | 2026-12-02 | first draft |
+| v0.1 | 2026-12-06 | maturity ratified; entry condition 5 (basic CI before the first spike run) |
