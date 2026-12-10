@@ -39,6 +39,7 @@ Each is checkable. **Conditions 1–4 gate the open** of a mission of this tacti
 | 4 | Split spike S2 | census | zero leakage by `statement_id` and type fingerprint | S2 record, held-out set hashed | Nugent |
 | 4a | Variant spike S5 (D5) | census | every generated variant kernel-proved equivalent; no model in the loop (`campaign/spikes/S5-variants.md`) | S5 record | Nugent |
 | 5 | Ruling | S1–S3 and S5 records; the D6 ruling | **every R1 row D1–D6 ruled or spike-answered** (forging §2; "filed with one owner" applies only to spike write-back rows, never to an R1 row) | design-closure table closed | the architect |
+| 5a | Judging pipeline (`campaign/judging-pipeline.md` §6) | the beekeeper's three definitions; the scorer and rules engine (Pólya); the frozen judge prompt (architect, Cartan) | scorer control, gate control (`junk_cheat`), judge exam run twice with the same outcomes; kill: the judge moves a candidate away from caution or reads a masked name | scorer, engine and judge prompt frozen with shas; exam record | Pólya builds, Nugent specifies, the architect and Cartan review; deming clears the box. **Must be frozen before op 6** |
 | 6 | Known-answer run (repeat) | the loop; the sibling problem | leaders (cheap) claim nothing; only a kernel-checked, predicate-accepted proof counts; until a switch rule fires | pass/fail with the compute budget | `boxrun`; Nugent |
 | 7 | Close | close checklist | below | mission record | Nugent; the reviewer |
 
@@ -93,4 +94,5 @@ Until the entry conditions hold, a mission of this tactic is capped at its paper
 |---|---|---|
 | v0 | 2026-12-02 | first draft |
 | v0.1 | 2026-12-06 | maturity ratified; entry condition 5 (basic CI before the first spike run, gating op 2) |
+| v0.3 | 2026-12-06 | op 5a (judging pipeline) added, frozen before op 6; run end-to-end by a round meta issue and PR the beekeeper merges |
 | v0.2 | 2026-12-06 | op order 2, 4, 4a, 3 (S2 before S1: the disjointness dependency); op 4a (S5) added; op 1 owner is the builder (architect design read A1, A3, A5) |
