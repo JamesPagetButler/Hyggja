@@ -60,6 +60,8 @@ A `fixture_expectation` is a human-written expected verdict in a tool's own test
 
 Ineligible cases stay in the set (they still run as regression cases) but don't count toward that leg. The freeze script reports per-leg eligible counts and refuses to hash a set where any `label_source` is malformed or any rule cannot be evaluated (e.g. a missing `predicate` block). Until the beekeeper and the director name the labelling ruler, `statement_match` reports **0 eligible**, not blank.
 
+**While `labelling.statement_match_ruler` is null** (nugent nit, seq 7127), the freeze does not refuse on rule 5's "ruler other than the labelling ruler" clause, because there is nothing to compare against yet. Every leg-4 label is marked `pending_ruler`, counted as 0 eligible, and listed in the manifest. The other rule-5 clauses (kind is not `human_ruling`; ruler empty, `nugent` or `polya`) still refuse at once. Once the ruler is named, the set is re-frozen, and any leg-4 label not by that ruler is refused under rule 5 in full.
+
 **`known_limit`** marks a hole that has been acknowledged and is not a must-reject (QBP#836's olean-substitution class, while it stays open). These cases are reported, never scored, and still carry a `label_source` so they stay traceable.
 
 ## 3. The frozen manifest (`cases/predicate/MANIFEST.json`)
