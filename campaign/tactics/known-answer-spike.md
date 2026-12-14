@@ -94,5 +94,5 @@ Until the entry conditions hold, a mission of this tactic is capped at its paper
 |---|---|---|
 | v0 | 2026-12-02 | first draft |
 | v0.1 | 2026-12-06 | maturity ratified; entry condition 5 (basic CI before the first spike run, gating op 2) |
-| v0.3 | 2026-12-06 | op 5a (judging pipeline) added, frozen before op 6; run end-to-end by a round meta issue and PR the beekeeper merges |
 | v0.2 | 2026-12-06 | op order 2, 4, 4a, 3 (S2 before S1: the disjointness dependency); op 4a (S5) added; op 1 owner is the builder (architect design read A1, A3, A5) |
+| v0.3 | 2026-12-14 | op 5a (judging pipeline) added, frozen before op 6; run end-to-end by a round meta issue and PR the beekeeper merges |
