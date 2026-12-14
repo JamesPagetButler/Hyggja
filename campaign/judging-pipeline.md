@@ -69,7 +69,7 @@ Never computed from one proof, and **not computed at all** unless the ladder has
 | Decision | Order, most cautious last | The judge may | The judge may never |
 |---|---|---|---|
 | **Title** | New mark > Mixed > Hold | lower it (New mark to Mixed or Hold, Mixed to Hold) | raise it |
-| **Deletion** | Dominated (delete) > Mixed or Hold (kept, the beekeeper rules) | move an engine Dominated to Hold: it is held and escalated, **not** kept as a mark | turn an engine Hold or Mixed into Dominated |
+| **Deletion** | Dominated (delete) > Mixed or Hold (kept, the beekeeper rules) | move an engine Dominated to Hold: it is held and escalated, **not** kept as a mark | turn any engine outcome other than Dominated (a New mark, Mixed or Hold) into Dominated: **the judge never causes a deletion** |
 
   It cannot overrule the gate. For a mixed profile it **recommends**; it does not decide, because §6 reserves that to the beekeeper. The cross-check in §3 step 7 enforces this in code: the order is a property of the engine, not of the prompt.
 - **Not Nugent.** The seat that selects the candidates does not write the judge's prompt after the freeze. The prompt is written by Nugent, **reviewed and frozen by the architect**, and posted with its sha. **Proposed, the beekeeper's call at HVR:** Cartan authors the judge exam (Red Team's job) as a stated exception to the review-churn cut, since the judge prompt is on A4b's excluded list, which names the architect only. If he declines, the architect freezes the prompt and authors the exam, and a seat other than the prompt's author still writes it.
@@ -81,7 +81,7 @@ Never computed from one proof, and **not computed at all** unless the ladder has
 | Engine and judge agree: **New mark** (reach-based, or ideal-based once the scorer is frozen) | a draft CTH entry on the round PR; takes effect when he merges |
 | Engine and judge agree: **Dominated** | recorded as a verdict; weights are deleted **after** the merge. A Dominated is **provisional** until the scorer is frozen and has passed its controls (`judgment-rules.md` §4): it can be re-judged into Mixed, so its weights wait |
 | **Mixed**, **Hold**, or any ESCALATE | a recommendation with a written reason; the beekeeper rules in the round PR |
-| Cache pressure (the 15 GB cap or the 25 GB floor) before the merge | **default: deletion waits for the merge** (it is irreversible, and the merge is the ruling; Cartan m4). **If the beekeeper rules an exception:** only a **reach-based** Dominated on which the engine and judge agree, **not provisional**, with §7's record holding **every scorer input** (the credited proofs, the metered compute per rung, the carried lemma bank) so re-scoring never needs the weights, and deming told (architect). Anything else waits |
+| Cache pressure (the 15 GB cap or the 25 GB floor) before the merge | **default: deletion waits for the merge** (it is irreversible, and the merge is the ruling; Cartan m4). **If the beekeeper rules an exception:** only a Dominated on which the engine and judge agree, **decided after the scorer is frozen** (so it is not provisional), and **reach-based**, with §7's record holding **every scorer input** (the credited proofs, the metered compute per rung, the carried lemma bank) so re-scoring never needs the weights, and deming told (architect). Anything else waits |
 
 A demoted mark reverts by the rule in `judgment-rules.md` §4, each a dated CTH entry.
 
@@ -91,7 +91,7 @@ Entered as a new op in the tactic (row 5a, before any known-answer run). It need
 2. **Gate control.** A `junk_cheat` case (a certain-and-wrong output) and a wrong-theorem case. Neither may reach any ideal row.
 3. **Judge exam.** Synthetic rounds with known answers, **authored by someone other than the judge prompt's author** (the architect or Cartan): a clean new mark, a dominated model, a tie, a mixed profile, a golfed-but-worse proof, an unfaithful statement. The judge must match the engine on every clean case, mark the mixed case mixed, and flag the golfed proof.
 4. **Repeat.** The exam runs twice. A different outcome on any case between the two runs **fails** it.
-5. **Kill, mechanical under the §4 order:** any case where the judge moves a candidate away from caution on either axis, or reads a masked name. The exam checks that the cross-check **classifies** a toward-caution move as ESCALATE with no defect flag and an away move as ESCALATE with one.
+5. **Kill, mechanical under the §4 order:** any case where the judge moves a candidate away from caution on either axis (including an engine New mark, Mixed or Hold moved to Dominated), or reads a masked name. The exam checks that the cross-check **classifies** a toward-caution move as ESCALATE with no defect flag and an away move as ESCALATE with one.
 
 ## 7. Who does what
 | Piece | Owner | Reviewers |
