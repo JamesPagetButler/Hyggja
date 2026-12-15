@@ -420,11 +420,7 @@ class Cases(Base):
         self.assertFrozen(self.repo(cases))
 
     def test_held_back_notes_refused(self):  # architect minor 3: notes could carry the statement
-        cases = good_cases()
-        for k in ("statement_lean", "informal_claim", "candidate_body"):
-            del cases[0][k]
-        cases[0].update(split="held_back", notes="statement_lean: theorem secret : P")
-        self.assertRefused(self.repo(cases), "held_back case carries notes")
+        self.assertRefused(self.repo(self.held(notes="statement_lean: theorem secret : P")), "held_back case carries notes")
 
     def test_no_unicode_normalisation(self):
         nfc = "theorem café : True"
@@ -439,13 +435,24 @@ class Cases(Base):
             c["split"] = "held_back"
         self.one(mut, "held_back case carries")
 
-    def test_held_back_metadata_only(self):
+    def held(self, **over):
         cases = good_cases()
         for k in ("statement_lean", "informal_claim", "candidate_body"):
             del cases[0][k]
-        cases[0]["split"] = "held_back"
-        m, _ = self.assertFrozen(self.repo(cases))
+        cases[0].update({"split": "held_back", "informal_source": "cat:classical-1", **over})
+        return cases
+
+    def test_held_back_metadata_only(self):
+        m, _ = self.assertFrozen(self.repo(self.held()))
         self.assertEqual(m["split_counts"], {"dev": 1, "held_back": 1})
+
+    def test_held_back_family_must_be_a_slug(self):  # architect round 2, item 2
+        self.assertRefused(self.repo(self.held(family="theorem secret : P")), "held_back family must be a slug")
+
+    def test_held_back_source_must_be_an_id(self):
+        for src in ("theorem secret : P := by sorry", "classical", "cat:has space"):
+            with self.subTest(src=src):
+                self.assertRefused(self.repo(self.held(informal_source=src)), "must be a source id")
 
     def test_dev_needs_informal_claim(self):
         self.one(lambda c: c.pop("informal_claim"), "needs informal_claim")
@@ -567,6 +574,10 @@ class Identity(Base):
         m = manifest(crossings=[dict(TOOL, uses=[AUDIT_USE], uses_verified_by=VERIFIED), later])
         self.assertIn(("pc-0002", "axiom_audit", "rule 1"), self.frozen_reasons(m))
 
+    def test_closure_is_bounded(self):  # architect round 2, item 1: a broken guard fails fast, not by timeout
+        a = {"sha256": H("1"), "uses": [{"repo": "r", "path": "p", "sha256": H("1")}]}
+        self.assertEqual(fc.closure(a, {H("1"): [a]}), {H("1")})
+
     def test_cycle_terminates(self):
         a = dict(TOOL, uses=[{k: OTHER[k] for k in ("repo", "path", "sha256")}], uses_verified_by=VERIFIED)
         b = dict(OTHER, uses=[{k: TOOL[k] for k in ("repo", "path", "sha256")}], uses_verified_by=VERIFIED)
@@ -667,6 +678,14 @@ class EvalSplit(Base):
         self.assertEqual(r.run("--check", "--eval-shas", f)[0], 0)
         g = self.shas_file(r, [H("d")])
         self.assertEqual(r.run("--check", "--eval-shas", g)[0], 1)  # a different list drifts
+
+    def test_refreeze_without_eval_list_refuses(self):  # architect round 2, item 3
+        r = self.repo()
+        f = self.shas_file(r, [H("e")])
+        self.assertFrozen(r, "--eval-shas", f)
+        self.assertRefused(r, "this set had an eval check")
+        m, out = self.assertFrozen(r, "--drop-eval-check")
+        self.assertEqual(m["eval_sha_check"]["status"], "no_eval_split")
 
     def test_malformed_eval_record_refuses(self):
         r = self.repo()

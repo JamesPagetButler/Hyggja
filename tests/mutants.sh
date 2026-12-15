@@ -27,8 +27,9 @@ for m in $MUTANTS; do
   if ! python3 -m py_compile "$W/scripts/$NAME.py"; then
     echo "MUTANT $NAME/$m: does not compile"; fail=1; continue
   fi
-  # a mutant that hangs (e.g. a removed cycle guard) is killed by the timeout, never left to run
-  if (cd "$W" && timeout 30 python3 -m unittest discover -s tests >/dev/null 2>&1); then
+  # --foreground keeps the mutant in boxrun's process group, so its thermal pause and RSS cap still reach it
+  # (a bare `timeout` starts a new group: the QBP#824 class). No mutant should need it; it is a backstop only.
+  if (cd "$W" && timeout --foreground 30 python3 -m unittest discover -s tests >/dev/null 2>&1); then
     echo "MUTANT $NAME/$m: SURVIVED"; fail=1
   else
     echo "MUTANT $NAME/$m: killed"

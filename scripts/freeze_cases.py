@@ -69,6 +69,8 @@ HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 CASE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 HANDLE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+FAMILY_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")                    # held_back family: a slug, never prose
+SOURCE_ID = re.compile(r"^[a-z][a-z0-9-]{0,15}:[A-Za-z0-9._/#-]{1,64}$")  # held_back source: scheme:id, never prose
 UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 
@@ -277,6 +279,11 @@ def check_case(c, where):
         present = [k for k in TEXT_FIELDS + ("notes",) if k in c]
         if present:
             raise Refuse(f"{where}: a held_back case carries {', '.join(present)} (text lives only in the private store)")
+        # architect round 2 on #35: the other free-text fields could carry the statement too
+        if not FAMILY_SLUG.match(c["family"]):
+            raise Refuse(f"{where}: a held_back family must be a slug {FAMILY_SLUG.pattern}, never prose")
+        if not SOURCE_ID.match(c["informal_source"]):
+            raise Refuse(f"{where}: a held_back informal_source must be a source id {SOURCE_ID.pattern}, never prose")
 
     exp = c["expected"]
     if not isinstance(exp, dict) or set(exp) != set(LEGS):
@@ -337,9 +344,15 @@ def _identity(a):
 
 def closure(crossing, crossings_by_identity):
     """Rule 1: the artifact plus the transitive closure of crossings[].uses, by content identity. Every
-    crossing with the same bytes contributes its uses (M1: a later duplicate never overwrites an earlier one)."""
-    out, todo = set(), [_identity(crossing)]
+    crossing with the same bytes contributes its uses (M1: a later duplicate never overwrites an earlier one).
+    Bounded: each identity is expanded once, so at most 1 + (all uses) items are ever popped; past that
+    bound it raises rather than loops, so a broken cycle guard fails as an assertion, not a hang."""
+    bound = 1 + sum(len(c["uses"]) for group in crossings_by_identity.values() for c in group)
+    out, todo, steps = set(), [_identity(crossing)], 0
     while todo:
+        steps += 1
+        if steps > bound:
+            raise AssertionError(f"rule-1 closure exceeded its bound of {bound} steps")
         ident = todo.pop()
         if ident in out:
             continue
@@ -574,6 +587,8 @@ def main(argv=None):
     ap.add_argument("--root", default=".")
     ap.add_argument("--frozen-by", help="who froze the set (required with --write)")
     ap.add_argument("--eval-shas", help="evaluation-split statement_sha list, one per line (sha-only check)")
+    ap.add_argument("--drop-eval-check", action="store_true",
+                    help="re-freeze a set that had an eval check WITHOUT one (says so; never a silent downgrade)")
     a = ap.parse_args(argv)
     root = Path(a.root)
     mpath = root / CASES_DIR / MANIFEST
@@ -597,6 +612,9 @@ def main(argv=None):
             if left:
                 raise Refuse(f"uncommitted changes under {CASES_DIR}: {', '.join(left)} (freeze what is committed)")
         eval_shas = load_eval_shas(a.eval_shas) if a.eval_shas else None
+        had_eval = (m.get("eval_sha_check") or {}).get("status") == "pass"
+        if a.write and had_eval and eval_shas is None and not a.drop_eval_check:
+            raise Refuse("this set had an eval check: pass --eval-shas, or --drop-eval-check to re-freeze without one")
         record = None
         if a.check and eval_shas is None and (m.get("eval_sha_check") or {}).get("status") == "pass":
             record = m["eval_sha_check"]
