@@ -109,6 +109,142 @@ LOCAL_SORRY = {"Alpha.l_protected", "Alpha.t_attr_same_line"}
 ALL_DECLS = 23   # the 16 above, plus d_string, d_multiline_string, d_char, S, instS, an anonymous instance, an example
 
 
+# Gemini T3 on #36: each input it named, hand-counted below
+FIXTURE2 = r'''namespace Beta
+
+theorem g_anon_sorry : True ∧ True := ⟨sorry, trivial⟩
+
+theorem g_proj_sorry (h : True) : True := sorry.elim
+
+theorem g_tactic_open : True := by
+  open Classical in
+  sorry
+
+theorem g_admit : True := by admit
+
+macro "mk " n:ident : command =>
+  `(theorem $n : True := trivial)
+
+/-- inline doc -/ theorem g_inline_doc : True := trivial
+
+mutual
+    theorem g_mut4_a : True := trivial
+    theorem g_mut4_b : True := by
+      exact trivial
+end
+
+def g_raw1 : String := r#"\"#
+
+theorem g_after_raw : True := trivial
+
+def g_raw2 : String := r#"one " quote
+theorem fake_in_raw : True := trivial"#
+
+set_option linter.unusedVariables false in theorem g_set_option : True := trivial
+
+open Classical in @[simp] theorem g_open_attr : True := trivial
+
+open Classical in open Nat in theorem g_double_open : True := trivial
+
+@[to_additive
+  (attr := simp)]
+theorem g_attr_multi : True := trivial
+
+@[simps] def g_simps : Nat := 0
+
+theorem g_str_abc : "abc".length = 3 := rfl
+
+theorem g_str_xyz : "xyz".length = 3 := rfl
+
+theorem g_univ.{u} {α : Sort u} (a : α) : a = a := rfl
+
+theorem «g guillemet» : True := trivial
+
+theorem g_bar : Nat → True | _ => sorry
+
+theorem g_let (n : Nat) :
+    let m := n + 1
+    m > n := by
+  exact Nat.lt_succ_self n
+
+theorem g_clean : True := trivial
+
+irreducible_def g_wip : Nat := sorry
+
+instance (priority := 100) g_inst : Inhabited Nat := ⟨0⟩
+
+end Beta
+
+namespace A.B
+theorem g_ab : True := trivial
+end B
+theorem g_a : True := trivial
+end A
+
+namespace C.D
+theorem g_cd : True := trivial
+end C.D
+theorem g_top : True := trivial
+'''
+
+COUNTED2 = {"Beta.g_anon_sorry", "Beta.g_proj_sorry", "Beta.g_tactic_open", "Beta.g_admit", "Beta.g_inline_doc",
+            "Beta.g_mut4_a", "Beta.g_mut4_b", "Beta.g_after_raw", "Beta.g_set_option", "Beta.g_open_attr",
+            "Beta.g_double_open", "Beta.g_attr_multi", "Beta.g_str_abc", "Beta.g_str_xyz", "Beta.g_univ",
+            "Beta.«g guillemet»", "Beta.g_bar", "Beta.g_let", "Beta.g_clean", "A.B.g_ab", "A.g_a",
+            "C.D.g_cd", "g_top"}
+LOCAL_SORRY2 = {"Beta.g_anon_sorry", "Beta.g_proj_sorry", "Beta.g_tactic_open", "Beta.g_admit", "Beta.g_bar"}
+ALL_DECLS2 = 27   # the 23 above, plus g_raw1, g_raw2, g_simps, g_inst (no macro, no irreducible_def)
+
+
+def scan2():
+    decls, gen = cs.scan_file(FIXTURE2)
+    return {d["name"]: d for d in decls if d["name"]}, decls, gen
+
+
+class GeminiScanner(unittest.TestCase):
+    """Gemini T3 leg on #36, B1-B3, M1-M3, m2, m4: the inputs it named, with hand-written expectations."""
+    def test_counted_and_no_phantoms(self):
+        by, decls, _ = scan2()
+        self.assertEqual({d["name"] for d in decls if d["kind"] in ("theorem", "lemma")}, COUNTED2)
+        self.assertEqual(len(decls), ALL_DECLS2)
+        self.assertFalse(any("fake_in_raw" in d["name"] or "$n" in d["name"] for d in decls))
+
+    def test_local_sorry(self):  # B1 (⟨sorry⟩, sorry.elim), B2 (tactic open … in), admit, M3 (same-line |), m2
+        _, decls, _ = scan2()
+        self.assertEqual({d["name"] for d in decls if d["local_sorry"]}, LOCAL_SORRY2)
+
+    def test_bom(self):  # B1
+        decls, _ = cs.scan_file("\ufefftheorem t_bom : True := trivial\n")
+        self.assertEqual([d["name"] for d in decls], ["t_bom"])
+
+    def test_statements_keep_strings(self):  # M1
+        by, _, _ = scan2()
+        self.assertEqual(by["Beta.g_str_abc"]["statement_text"], ': "abc".length = 3')
+        self.assertNotEqual(by["Beta.g_str_abc"]["source_text_sha"], by["Beta.g_str_xyz"]["source_text_sha"])
+
+    def test_names(self):  # M2
+        by, _, _ = scan2()
+        self.assertEqual(by["Beta.g_univ"]["statement_text"], "{α : Sort u} (a : α) : a = a")
+        self.assertEqual(by["Beta.«g guillemet»"]["statement_text"], ": True")
+        self.assertIn("Beta.g_inst", by)
+
+    def test_signature_ends(self):  # M3
+        by, _, _ = scan2()
+        self.assertEqual(by["Beta.g_bar"]["statement_text"], ": Nat → True")
+        self.assertEqual(by["Beta.g_let"]["statement_text"], "(n : Nat) : let m := n + 1 m > n")
+
+    def test_prefixes(self):  # B3, m4
+        by, _, _ = scan2()
+        self.assertEqual(by["Beta.g_open_attr"]["attributes"], ["simp"])
+        self.assertEqual(by["Beta.g_open_attr"]["context"]["opens"], ["open Classical in"])
+        self.assertEqual(by["Beta.g_double_open"]["context"]["opens"], ["open Classical in", "open Nat in"])
+        self.assertEqual(by["Beta.g_attr_multi"]["attributes"], ["to_additive (attr := simp)"])
+
+    def test_generated(self):
+        _, _, gen = scan2()
+        self.assertEqual(gen, {"to_additive": 1, "simps": 1, "deriving": 0})
+
+
 def scan():
     decls, gen = cs.scan_file(FIXTURE)
     return {d["name"]: d for d in decls if d["name"]}, decls, gen
@@ -157,7 +293,8 @@ class Scanner(unittest.TestCase):
         self.assertEqual(by["Alpha.t_in_section"]["context"],
                          {"namespace": "Alpha", "opens": ["open Nat"],
                           "variables": ["variable (n : Nat)", "variable {m : Nat}"]})
-        self.assertEqual(by["Alpha.t_open_in_next_line"]["context"]["opens"], [])
+        self.assertEqual(by["Alpha.t_open_in_next_line"]["context"]["opens"], ["open Classical in"])  # Gemini m4
+        self.assertEqual(by["Alpha.t_open_in_same_line"]["context"]["opens"], ["open Classical in"])
 
     def test_modifiers_and_attributes(self):
         by, _, _ = scan()
@@ -314,6 +451,111 @@ class Sources(unittest.TestCase):
 
     def test_draw_bounded(self):
         self.assertEqual(self.draw("--draw", "3", "--seed", "1")[0], 1)
+
+    # ---- Gemini T3 on #36: reading, validation, the --out guard
+    def add_commit(self, files, symlinks=()):
+        for rel, data in files.items():
+            p = self.repo / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data)
+        for rel, target in symlinks:
+            (self.repo / rel).symlink_to(target)
+        (self.repo / "A.lean").write_text(FIXTURE, encoding="utf-8")   # undo the work-tree edit
+        self.g("add", "-A")
+        self.g("commit", "-q", "-m", "more")
+        self.commit = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], check=True,
+                                     capture_output=True, text=True).stdout.strip()
+
+    def test_symlink_and_lake_are_not_files(self):  # M4
+        self.add_commit({".lake/packages/x/X.lean": b"theorem in_lake : True := trivial\n",
+                         "sub/.lake/Y.lean": b"theorem in_sub_lake : True := trivial\n"},
+                        symlinks=[("Link.lean", "A.lean")])
+        self.assertEqual(self.run_census(), 0)
+        self.assertEqual(self.summary()["sources"]["fix"]["files"], 1)
+        names = {r["name"] for r in self.records()}
+        self.assertFalse({"in_lake", "in_sub_lake"} & names)
+
+    def test_undecodable_file_has_a_row(self):  # M4
+        self.add_commit({"B.lean": b"\xff\xfe theorem x"})
+        self.assertEqual(self.run_census(), 0)
+        rows = [json.loads(x) for x in (self.out / "files.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(rows), self.summary()["sources"]["fix"]["files"])
+        self.assertEqual([r for r in rows if r["path"] == "B.lean"],
+                         [{"source": "fix", "path": "B.lean", "declarations": 0, "theorem_lemma": 0, "undecodable": True}])
+
+    def test_refused_run_writes_nothing(self):  # M5
+        p = Path(self.tmp.name) / "two.json"
+        p.write_text(json.dumps({"schema_version": 1, "sources": [
+            {"name": "fix", "commit": self.commit, "visibility": "public", "licence": "x"},
+            {"name": "gone", "commit": "e" * 40, "visibility": "public", "licence": "x"}]}), encoding="utf-8")
+        code = cs.main(["--sources", str(p), "--checkout", f"fix={self.repo}", "--checkout", f"gone={self.repo}",
+                        "--out", str(self.out)])
+        self.assertEqual(code, 1)
+        self.assertFalse(self.out.exists())
+
+    def test_sources_schema(self):  # M5
+        for bad in ({"schema_version": 1, "sources": None}, {"schema_version": True, "sources": [{}]},
+                    {"schema_version": 1, "sources": []}):
+            with self.subTest(bad=bad):
+                p = Path(self.tmp.name) / "bad.json"
+                p.write_text(json.dumps(bad), encoding="utf-8")
+                self.assertEqual(self.run_census(sources=str(p)), 1)
+
+    def test_audit_validation(self):  # M5
+        a = Path(self.tmp.name) / "audit.json"
+        a.write_text(json.dumps({"commit": self.commit, "declarations": {
+            "Alpha.t_plain": {"sorry_free": True, "axioms": [1, "propext"]}}}), encoding="utf-8")
+        self.assertEqual(self.run_census("--audit", f"fix={a}"), 1)
+        a.write_text("{not json", encoding="utf-8")
+        self.assertEqual(self.run_census("--audit", f"fix={a}"), 1)
+        self.assertEqual(self.run_census("--audit", "fix="), 1)
+
+    def test_out_inside_dot_git_refuses(self):  # B4
+        self.out = self.repo / ".git" / "census"
+        self.assertEqual(self.run_census(), 1)
+        self.assertFalse(self.out.exists())
+
+    def test_tag_is_not_a_pin(self):  # m3
+        self.g("tag", "-a", "v1", "-m", "v1")
+        tag = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "v1"], check=True, capture_output=True,
+                             text=True).stdout.strip()
+        self.assertNotEqual(tag, self.commit)
+        self.assertEqual(self.run_census(sources=self.sources(commit=tag)), 1)
+
+    def test_cth_indented_comment(self):  # m3
+        c = Path(self.tmp.name) / "cth.txt"
+        c.write_text("  # linked\nAlpha.t_plain\n", encoding="utf-8")
+        self.assertEqual(self.run_census("--cth", f"fix={c}"), 0)
+        self.assertEqual(self.summary()["sources"]["fix"]["theorem_lemma_cth_linked"], 1)
+
+    def test_draw_ignores_source_order(self):  # m1
+        self.g("init", "-q", str(Path(self.tmp.name) / "other"))
+        other = Path(self.tmp.name) / "other"
+        subprocess.run(["git", "-C", str(other), "config", "user.email", "t@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(other), "config", "user.name", "t"], check=True)
+        for i in range(3):
+            (other / f"O{i}.lean").write_text("theorem o : True := trivial\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(other), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(other), "commit", "-q", "-m", "o"], check=True)
+        oc = subprocess.run(["git", "-C", str(other), "rev-parse", "HEAD"], check=True, capture_output=True,
+                            text=True).stdout.strip()
+        a = {"name": "fix", "commit": self.commit, "visibility": "public", "licence": "x"}
+        b = {"name": "oth", "commit": oc, "visibility": "public", "licence": "x"}
+        outs = []
+        for order in ([a, b], [b, a]):
+            p = Path(self.tmp.name) / "ord.json"
+            p.write_text(json.dumps({"schema_version": 1, "sources": order}), encoding="utf-8")
+            import io
+            from contextlib import redirect_stdout
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cs.main(["--sources", str(p), "--checkout", f"fix={self.repo}", "--checkout", f"oth={other}",
+                         "--draw", "2", "--seed", "3"])
+            outs.append(json.loads(buf.getvalue())["draw"])
+        self.assertEqual(outs[0], outs[1])
+
+    def test_committed_sources_file_loads(self):
+        self.assertEqual(len(cs.load_sources(HERE.parent / "harness" / "census" / "sources.json")), 9)
 
     def test_licence_required(self):
         self.assertEqual(self.run_census(sources=self.sources(licence="")), 1)

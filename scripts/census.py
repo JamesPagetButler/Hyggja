@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
 """Op-2 census, source tier (Hyggja#29; campaign/spikes/S1-S3-plan.md S3). stdlib only, no Lean, no network.
 
-Reads every *.lean file of each source AT ITS PINNED COMMIT (git ls-tree + git cat-file, never the working tree,
-never a copy) and records each source-written declaration. The counted universe (nugent, #29 Q3): source-written
-`theorem` and `lemma` declarations, with all source-written declarations and the CTH-linked subset as their own
-columns. Declarations a macro or attribute generates (`to_additive`, `simps`, `deriving`) are out of scope; the
-attributes are counted so the gap is sized, not silent.
+Reads every *.lean file of each source AT ITS PINNED COMMIT (git ls-tree + git cat-file by blob sha: never the
+working tree, never a copy) and records each source-written declaration. The counted universe (nugent, #29 Q3):
+source-written `theorem` and `lemma` declarations, with all source-written declarations and the CTH-linked subset
+as their own columns. Declarations a macro or attribute generates (`to_additive`, `simps`, `deriving`) are out of
+scope; the attributes are counted so the gap is sized, not silent.
+
+How a command is found (Gemini T3 B2 on #36). A command starts at column 0, or at the column of the declarations
+inside a `mutual` block; a line indented deeper (a tactic, a `where` field, a macro quotation) never starts one.
+Before the keyword the scanner strips, in any order, `@[...]` attributes, modifiers and `open ... in` /
+`set_option ... in` prefixes. Any other column-0 word ends the previous declaration.
 
 What the source tier can and cannot say (architect, #29 Q1/Q2):
-  * `local_sorry`: the declaration's own body contains `sorry`, `admit` or `native_decide`. That is NOT
+  * `local_sorry`: the declaration's own text contains `sorry`, `admit` or `native_decide` as a token. That is NOT
     sorry-freeness: a proof that uses a sorried lemma has no token of its own. `sorry_free` and `axioms` are
     "unknown" unless an audit taken AT THE SAME COMMIT supplies them (a stale audit is listed, never joined).
-  * `source_text_sha` is a sha of the declaration's source text, NOT a statement identity: `variable`, `open`
-    and namespace context change what a line means, so they are recorded beside it. S2 keys its leakage check
-    on the elaborated type fingerprint (op 4), never on this sha. `type_fingerprint` is absent by design.
+  * `source_text_sha` is a sha of the statement's source text (comments removed, strings kept), NOT a statement
+    identity: `variable`, `open` and namespace context change what a line means, so they are recorded beside it.
+    S2 keys its leakage check on the elaborated type fingerprint (op 4), never on this sha.
 
 Inputs: --sources FILE (JSON, committed: each source's name, 40-hex commit, visibility, licence, optional
 exclude prefixes), --checkout NAME=PATH (host paths stay on the command line, never in the repo), and optional
---audit NAME=FILE and --cth NAME=FILE.
-Output (--out DIR, outside any git work tree unless --allow-out-in-repo): declarations.jsonl (statement text;
+--audit NAME=FILE and --cth NAME=FILE. Everything is validated before anything is written.
+Output (--out DIR, never inside a git repository unless --allow-out-in-repo): declarations.jsonl (statement text;
 private sources' statements included, so never publish it), files.jsonl (per-file counts) and summary.json
 (counts only, publishable).
 
@@ -29,7 +34,7 @@ declarations by hand; the run's files.jsonl must reproduce each count exactly.
     python3 scripts/census.py --sources S.json --checkout mathlib=/path --draw 20 --seed 7
     python3 scripts/census.py --sources S.json --checkout mathlib=/path --out /tmp/x
 
-Exit: 0 done; 1 refused (a pin mismatch, a bad input); 2 usage or environment error.
+Exit: 0 done; 1 refused (a pin mismatch, a bad input); 2 environment error.
 """
 import argparse
 import hashlib
@@ -44,16 +49,18 @@ DECL_KINDS = ("theorem", "lemma", "def", "abbrev", "instance", "structure", "cla
               "opaque", "example")
 COUNTED = ("theorem", "lemma")
 MODIFIERS = ("private", "protected", "noncomputable", "partial", "unsafe", "nonrec", "scoped", "local")
-SORRY_TOKENS = ("sorry", "admit", "native_decide")
-GENERATED_ATTRS = ("to_additive", "simps")
-COMMANDS = set(DECL_KINDS) | {"namespace", "section", "end", "open", "variable", "universe", "mutual", "set_option",
-                              "attribute", "import", "noncomputable", "export", "notation", "infix", "infixl",
-                              "infixr", "prefix", "postfix", "macro", "macro_rules", "syntax", "elab", "deriving",
-                              "omit", "include", "initialize", "builtin_initialize", "alias", "add_decl_doc"}
-HEX40 = re.compile(r"^[0-9a-f]{40}$")
-SOURCE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-IDENT_CHAR = re.compile(r"[\w'!?.·⁰-₟Α-ωᴀ-ᶿ]")
-WORD = re.compile(r"[A-Za-z_À-￿][\w'!?.À-￿]*")
+SORRY = re.compile(r"(?<![\w.'])(?:sorry|admit|native_decide)(?![\w'])")   # a token, never part of a name
+GENERATED = {"to_additive": re.compile(r"(?<![\w.])to_additive(?![\w'])"),
+             "simps": re.compile(r"(?<![\w.])simps(?![\w'])"),
+             "deriving": re.compile(r"(?<![\w.])deriving(?![\w'])")}
+HEX40 = re.compile(r"\A[0-9a-f]{40}\Z")
+SOURCE_NAME = re.compile(r"\A[a-z0-9][a-z0-9-]*\Z")
+IDENT_START = re.compile(r"[^\W\d]")                       # a letter or _ (Unicode letters included)
+IDENT_CHAR = re.compile(r"[\w'!?]")
+WORD_AT = re.compile(r"[^\W\d][\w'!?]*")                   # one identifier segment; `.` separates segments
+NAME_AT = re.compile(r"(?:«[^»\n]*»|[^\W\d][\w'!?]*)(?:\.(?:«[^»\n]*»|[^\W\d][\w'!?]*))*")
+PREFIX_IN = re.compile(r"(?:open|set_option)\b[^\n]*?\bin\b")
+GIT_FILE_MODES = ("100644", "100755")
 
 
 class Refuse(Exception):
@@ -66,13 +73,15 @@ def sha256(b):
 
 # ---------------------------------------------------------------- lexing
 
-def mask(src):
-    """Blank out comments (line and nested block, including doc comments), string and char literals, keeping
-    every newline and every character offset, so positions in the masked text are positions in the source."""
+def mask(src, strings=True):
+    """Blank out comments (line and nested block, including doc comments) and, if `strings`, string, raw-string and
+    char literals. Every newline and every character offset is kept, so offsets in the result are source offsets."""
     out = list(src)
     i, n = 0, len(src)
 
-    def blank(a, b):
+    def blank(a, b, keep=False):
+        if keep:
+            return
         for k in range(a, b):
             if out[k] != "\n":
                 out[k] = " "
@@ -95,20 +104,27 @@ def mask(src):
                     j += 1
             blank(i, j)
             i = j
+        elif c == "r" and (i == 0 or not IDENT_CHAR.match(src[i - 1])) and re.match(r'r#*"', src[i:]):
+            hashes = re.match(r'r(#*)"', src[i:]).group(1)                  # raw string: no escapes (Gemini B3)
+            close = '"' + hashes
+            j = src.find(close, i + 2 + len(hashes))
+            j = n if j < 0 else j + len(close)
+            blank(i, j, keep=not strings)
+            i = j
         elif c == '"':
             j = i + 1
             while j < n and src[j] != '"':
                 j += 2 if src[j] == "\\" else 1
-            blank(i, min(j + 1, n))
+            blank(i, min(j + 1, n), keep=not strings)
             i = j + 1
         elif c == "'" and (i == 0 or not IDENT_CHAR.match(src[i - 1])):
             m = re.match(r"'(\\.[^']*|[^'\\\n])'", src[i:])
             if m:
-                blank(i, i + m.end())
+                blank(i, i + m.end(), keep=not strings)
                 i += m.end()
             else:
                 i += 1
-        elif c == "«":  # «quoted identifier»: keep, but never let it hide a keyword
+        elif c == "«":                                                 # «quoted identifier»: one token
             j = src.find("»", i)
             i = n if j < 0 else j + 1
         else:
@@ -116,137 +132,194 @@ def mask(src):
     return "".join(out)
 
 
-def tokens(line):
-    return WORD.findall(line)
+def skip_ws(text, k, end):
+    while k < end and text[k] in " \t\r\n":
+        k += 1
+    return k
 
 
-def strip_attrs(text):
-    """Remove leading `@[ ... ]` attribute blocks (bracket-balanced, may span lines). Return (attrs, rest)."""
-    attrs, rest = [], text
-    while True:
-        s = rest.lstrip()
-        if not s.startswith("@["):
-            return attrs, rest
-        depth, j = 0, 0
-        for j, ch in enumerate(s):
-            if ch == "[":
-                depth += 1
-            elif ch == "]":
-                depth -= 1
-                if depth == 0:
-                    break
-        attrs.append(s[2:j])
-        rest = s[j + 1:]
+def match_bracket(text, k, end):
+    """`text[k]` is `[` (of `@[`): return the offset just after its matching `]`, or `end`."""
+    depth = 0
+    while k < end:
+        if text[k] == "[":
+            depth += 1
+        elif text[k] == "]":
+            depth -= 1
+            if depth == 0:
+                return k + 1
+        k += 1
+    return end
+
+
+def word_at(text, k):
+    m = WORD_AT.match(text, k)
+    return (m.group(0), m.end()) if m else ("", k)
 
 
 # ---------------------------------------------------------------- the scanner
 
-def scan_file(src):
-    """Return (declarations, generated_attribute_counts) for one Lean source file."""
-    m = mask(src)
-    lines = m.split("\n")
-    raw_lines = src.split("\n")
-    # command starts: a line whose first token (after attributes and modifiers) is a command keyword,
-    # or that begins an attribute block
-    starts = []
-    for i, ln in enumerate(lines):
-        s = ln.lstrip()
-        if not s:
+def command_starts(masked, raw):
+    """Offsets of command starts: column 0, or the declaration column inside a `mutual` block (B2)."""
+    starts, off, in_mutual, mutual_col = [], 0, False, None
+    for ln, rl in zip(masked.split("\n"), raw.split("\n")):
+        s = ln.lstrip(" \t")
+        if s:
+            col = len(ln) - len(s)
+            raw_col = len(rl) - len(rl.lstrip(" \t"))
+            starts_word = IDENT_START.match(s[0]) is not None or s.startswith(("@[", "#"))
+            if raw_col == 0 and starts_word:          # a column-0 command (a leading comment may precede it)
+                starts.append(off + col)
+                w = WORD_AT.match(s)
+                if w and w.group(0) == "mutual":
+                    in_mutual, mutual_col = True, None
+                elif w and w.group(0) == "end" and in_mutual:
+                    in_mutual = False
+            elif in_mutual and raw_col > 0 and starts_word:
+                w = WORD_AT.match(s)
+                decl_like = s.startswith("@[") or (w is not None and (w.group(0) in DECL_KINDS or w.group(0) in MODIFIERS))
+                if mutual_col is None and decl_like:
+                    mutual_col = raw_col                 # set by a declaration, never by a tactic line
+                if decl_like and raw_col == mutual_col:
+                    starts.append(off + col)
+        off += len(ln) + 1
+    return starts
+
+
+def parse_prefixes(masked, k, end):
+    """Strip, in any order, attributes, modifiers and `open/set_option ... in`. Return (k, attrs, mods, local_opens)."""
+    attrs, mods, opens = [], [], []
+    while True:
+        k = skip_ws(masked, k, end)
+        if masked.startswith("@[", k):
+            j = match_bracket(masked, k + 1, end)
+            attrs.append(" ".join(masked[k + 2:j - 1].split()))
+            k = j
             continue
-        if s.startswith("@[") or s.startswith("#"):
-            starts.append(i)
+        m = PREFIX_IN.match(masked, k, end)
+        if m:
+            if m.group(0).startswith("open"):
+                opens.append(" ".join(m.group(0).split()))
+            k = m.end()
             continue
-        toks = tokens(s)
-        if toks and (toks[0] in COMMANDS or toks[0] in MODIFIERS) and len(ln) - len(s) <= 2:
-            starts.append(i)
-
-    gen = {a: 0 for a in GENERATED_ATTRS + ("deriving",)}
-    for ln in lines:
-        for a in GENERATED_ATTRS:
-            gen[a] += len(re.findall(r"(?<![\w.])" + a + r"(?![\w'])", ln))
-        gen["deriving"] += len(re.findall(r"(?<![\w.])deriving(?![\w'])", ln))
-
-    decls, scopes = [], [{"kind": "file", "name": "", "opens": [], "variables": []}]
-    idx = 0
-    while idx < len(starts):
-        i = starts[idx]
-        j = starts[idx + 1] if idx + 1 < len(starts) else len(lines)
-        idx += 1
-        block = "\n".join(lines[i:j])
-        attrs, rest = strip_attrs(block)
-        if attrs and not rest.strip():
-            # an attribute block on its own line(s): it belongs to the next command
-            if idx < len(starts):
-                j2 = starts[idx + 1] if idx + 1 < len(starts) else len(lines)
-                block = "\n".join(lines[i:j2])
-                attrs, rest = strip_attrs(block)
-                j = j2
-                idx += 1
-        toks = tokens(rest)
-        if toks[:1] == ["open"] and "in" in toks[1:]:
-            # `open X in <command>`: the open is local to that one command, so dispatch the command itself
-            after_in = re.split(r"\bin\b", rest, maxsplit=1)
-            rest = after_in[1] if len(after_in) == 2 else ""
-            toks = tokens(rest)
-        mods = []
-        while toks and toks[0] in MODIFIERS:
-            mods.append(toks.pop(0))
-        if not toks:
+        w, j = word_at(masked, k)
+        if w in MODIFIERS:
+            mods.append(w)
+            k = j
             continue
-        head = toks[0]
-        if head == "namespace" and len(toks) > 1:
-            scopes.append({"kind": "namespace", "name": toks[1], "opens": [], "variables": []})
-        elif head == "section":
-            scopes.append({"kind": "section", "name": toks[1] if len(toks) > 1 and toks[1] not in COMMANDS else "",
-                           "opens": [], "variables": []})
-        elif head == "mutual":
-            scopes.append({"kind": "mutual", "name": "", "opens": [], "variables": []})
-        elif head == "end":
-            if len(scopes) > 1:
-                scopes.pop()
-        elif head == "open" and "in" not in toks[1:]:
-            scopes[-1]["opens"].append(" ".join(rest.split()))
-        elif head == "variable":
-            scopes[-1]["variables"].append(" ".join(rest.split()))
-        elif head in DECL_KINDS:
-            decls.append(declaration(head, mods, attrs, rest, raw_lines, i, j, scopes, src_mask=lines))
-    return decls, gen
+        return k, attrs, mods, opens
 
 
-def signature_end(text):
-    """Index of the first `:=`, `where` or line-leading `|` at bracket depth 0 (linear scan)."""
-    depth, at_line_start = 0, False
-    for k, ch in enumerate(text):
+def signature_end(text, k, end):
+    """Offset of the first `:=`, `where`, line-leading `|`, or same-line `| … =>` at bracket depth 0, skipping the
+    `:=` of a `let`/`have` inside the type (Gemini M3)."""
+    depth, at_line_start, pending = 0, False, 0
+    i = k
+    while i < end:
+        ch = text[i]
         if ch == "\n":
             at_line_start = True
+            i += 1
             continue
         if at_line_start and ch in " \t":
+            i += 1
             continue
         if ch in "([{⦃⟨":
             depth += 1
         elif ch in ")]}⦄⟩":
             depth -= 1
         elif depth == 0:
-            if text.startswith(":=", k):
-                return k
-            if ch == "|" and at_line_start:
-                return k
-            if text.startswith("where", k) and (k == 0 or not IDENT_CHAR.match(text[k - 1])) \
-                    and (k + 5 == len(text) or not IDENT_CHAR.match(text[k + 5])):
-                return k
+            if IDENT_START.match(ch) and (i == k or not IDENT_CHAR.match(text[i - 1])):
+                w, j = word_at(text, i)
+                if w in ("let", "have"):
+                    pending += 1
+                elif w == "where":
+                    return i
+                at_line_start = False
+                i = j
+                continue
+            if text.startswith(":=", i):
+                if pending:
+                    pending -= 1
+                    i += 2
+                    continue
+                return i
+            if ch == "|":
+                line_end = text.find("\n", i, end)
+                rest_of_line = text[i:end if line_end < 0 else line_end]
+                if at_line_start or "=>" in rest_of_line:
+                    return i
         at_line_start = False
-    return len(text)
+        i += 1
+    return end
 
 
-def declaration(kind, mods, attrs, rest, raw_lines, i, j, scopes, src_mask):
-    # name: the token after the keyword (absent for `example` and anonymous `instance`)
-    km = re.search(r"(?<![\w.])" + kind + r"(?![\w'])", rest)
-    after = rest[km.end():] if km else ""
-    m = re.match(r"\s*([^\s:({\[⦃]+)", after)
-    name = m.group(1) if m and kind != "example" else ""
-    if name == "where":
-        name = ""
-    sig_text = after[m.end():] if name else after
+def scan_file(src):
+    """Return (declarations, generated_attribute_counts) for one Lean source file."""
+    if src.startswith("\ufeff"):
+        src = src[1:]                                                       # a BOM never hides line 1 (B1)
+    masked = mask(src)
+    cmask = mask(src, strings=False)                                        # statement text keeps strings (M1)
+    gen = {a: len(rx.findall(masked)) for a, rx in GENERATED.items()}
+    starts = command_starts(masked, src) + [len(masked)]
+    scopes = [{"kind": "file", "name": "", "opens": [], "variables": []}]
+    decls, idx = [], 0
+    while idx < len(starts) - 1:
+        a, b = starts[idx], starts[idx + 1]
+        idx += 1
+        k, attrs, mods, local_opens = parse_prefixes(masked, a, b)
+        while k >= b and idx < len(starts) - 1:                             # prefixes alone: join the next command
+            b = starts[idx + 1]
+            idx += 1
+            k2, attrs2, mods2, opens2 = parse_prefixes(masked, k if k < b else a, b)
+            k, attrs, mods, local_opens = k2, attrs + attrs2, mods + mods2, local_opens + opens2
+        head, j = word_at(masked, k)
+        line = masked.count("\n", 0, a) + 1
+        if head == "namespace":
+            nm = NAME_AT.match(masked, skip_ws(masked, j, b))
+            for part in (nm.group(0).split(".") if nm else []):
+                scopes.append({"kind": "namespace", "name": part, "opens": [], "variables": []})
+        elif head == "section":
+            nm = NAME_AT.match(masked, skip_ws(masked, j, b))
+            parts = nm.group(0).split(".") if nm and masked.count("\n", j, nm.start()) == 0 else [""]
+            for part in parts:
+                scopes.append({"kind": "section", "name": part, "opens": [], "variables": []})
+        elif head == "mutual":
+            scopes.append({"kind": "mutual", "name": "", "opens": [], "variables": []})
+        elif head == "end":
+            nm = NAME_AT.match(masked, skip_ws(masked, j, b))
+            n_pop = len(nm.group(0).split(".")) if nm and masked.count("\n", j, nm.start()) == 0 else 1
+            for _ in range(n_pop):
+                if len(scopes) > 1:
+                    scopes.pop()
+        elif head == "open":
+            scopes[-1]["opens"].append(" ".join(masked[k:b].split()))
+        elif head == "variable":
+            scopes[-1]["variables"].append(" ".join(masked[k:b].split()))
+        elif head in DECL_KINDS:
+            decls.append(declaration(head, j, b, masked, cmask, line, attrs, mods, local_opens, scopes))
+    return decls, gen
+
+
+def declaration(kind, k, end, masked, cmask, line, attrs, mods, local_opens, scopes):
+    name, start = "", skip_ws(masked, k, end)
+    if kind == "instance" and masked.startswith("(", start):                # instance (priority := …) name : …
+        depth, j = 0, start
+        while j < end:
+            depth += masked[j] == "("
+            depth -= masked[j] == ")"
+            j += 1
+            if depth == 0:
+                break
+        start = skip_ws(masked, j, end)
+    if kind != "example":
+        nm = NAME_AT.match(masked, start)
+        if nm and nm.group(0) != "where":
+            name = nm.group(0)
+            start = nm.end()
+            u = re.match(r"\.\{[^}\n]*\}", masked[start:end])               # universe params: foo.{u} (M2)
+            if u:
+                start += u.end()
     ns = ".".join(s["name"] for s in scopes if s["kind"] == "namespace" and s["name"])
     if name.startswith("_root_."):
         full = name[len("_root_."):]
@@ -254,69 +327,89 @@ def declaration(kind, mods, attrs, rest, raw_lines, i, j, scopes, src_mask):
         full = f"{ns}.{name}" if ns else name
     else:
         full = ""
-    # statement: binders and type, after the name, up to `:=`, `where` or a line-leading `|` at depth 0
-    k = signature_end(sig_text)
-    statement = " ".join(sig_text[:k].split())
-    body = sig_text[k:]
-    btoks = set(tokens(body))
+    e = signature_end(masked, start, end)
+    statement = " ".join(cmask[start:e].split())
     return {
-        "kind": kind, "name": full, "modifiers": mods,
-        "attributes": [" ".join(a.split()) for a in attrs],
-        "line": i + 1, "end_line": j,
+        "kind": kind, "name": full, "modifiers": mods, "attributes": attrs,
+        "line": line, "end_line": masked.count("\n", 0, end),
         "statement_text": statement,
         "source_text_sha": sha256((statement + "\n").encode("utf-8")),
         "context": {
-            "namespace": ".".join(s["name"] for s in scopes if s["kind"] == "namespace" and s["name"]),
-            "opens": [o for s in scopes for o in s["opens"]],
+            "namespace": ns,
+            "opens": [o for s in scopes for o in s["opens"]] + local_opens,
             "variables": [v for s in scopes for v in s["variables"]],
         },
-        "local_sorry": any(t in btoks for t in SORRY_TOKENS),
+        "local_sorry": SORRY.search(masked, k, end) is not None,
     }
 
 
 # ---------------------------------------------------------------- sources
 
-def git(path, *args, input=None):
-    r = subprocess.run(["git", "-C", str(path), *args], capture_output=True, input=input)
+def git(path, *args):
+    r = subprocess.run(["git", "-C", str(path), *args], capture_output=True)
     if r.returncode != 0:
         raise OSError(f"git -C {path} {' '.join(args)}: {r.stderr.decode(errors='replace').strip()}")
     return r.stdout
 
 
 def lean_files_at(path, commit, exclude):
-    out = git(path, "ls-tree", "-r", "-z", "--name-only", commit)
-    files = sorted(p for p in out.decode("utf-8").split("\0")
-                   if p.endswith(".lean") and not p.startswith(".lake/") and "/.lake/" not in p
-                   and not any(p.startswith(e) for e in exclude))
-    return files
+    """(path, blob sha) for every plain .lean file at the commit (M4: no symlink, no gitlink, no .lake)."""
+    out = git(path, "ls-tree", "-r", "-z", commit)
+    files = []
+    for entry in out.decode("utf-8").split("\0"):
+        if not entry:
+            continue
+        meta, p = entry.split("\t", 1)
+        mode, typ, blob = meta.split(" ")
+        if not p.endswith(".lean") or p.startswith(".lake/") or "/.lake/" in p or any(p.startswith(e) for e in exclude):
+            continue
+        if mode not in GIT_FILE_MODES or typ != "blob":
+            continue                                                         # a symlink or submodule is not a file
+        files.append((p, blob))
+    return sorted(files)
 
 
-def read_at(path, commit, files):
-    """Stream each file's bytes at the commit through one `git cat-file --batch` (no checkout, no copy)."""
+def read_at(path, files):
+    """Stream each blob through one `git cat-file --batch`, by sha; sizes and the exit code are checked (M4)."""
     proc = subprocess.Popen(["git", "-C", str(path), "cat-file", "--batch"], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE)
+    ok = False
     try:
-        for f in files:
-            proc.stdin.write(f"{commit}:{f}\n".encode("utf-8"))
+        for p, blob in files:
+            proc.stdin.write(f"{blob}\n".encode("ascii"))
             proc.stdin.flush()
-            header = proc.stdout.readline().decode("utf-8").split()
-            if len(header) != 3 or header[1] != "blob":
-                raise OSError(f"{f}: not a blob at {commit}")
-            data = proc.stdout.read(int(header[2]))
-            proc.stdout.read(1)
-            yield f, data
+            header = proc.stdout.readline().decode("ascii").split()
+            if len(header) != 3 or header[1] != "blob" or header[0] != blob:
+                raise OSError(f"{p}: cat-file answered {header!r}")
+            size = int(header[2])
+            data = proc.stdout.read(size)
+            if len(data) != size or proc.stdout.read(1) != b"\n":
+                raise OSError(f"{p}: cat-file stream truncated")
+            yield p, data
+        ok = True
     finally:
-        proc.stdin.close()
-        proc.wait()
+        try:
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+        rc = proc.wait()
+        if ok and rc != 0:
+            raise OSError(f"git cat-file exited {rc}")
+
+
+def load_json_file(path, flag):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError) as e:
+        raise Refuse(f"{flag} {path}: {e}")
 
 
 def load_sources(path):
-    try:
-        cfg = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise Refuse(f"--sources: {e}")
-    if not isinstance(cfg, dict) or set(cfg) != {"schema_version", "sources"} or cfg["schema_version"] != 1:
-        raise Refuse("--sources: {schema_version: 1, sources: [...]}")
+    cfg = load_json_file(path, "--sources")
+    if (not isinstance(cfg, dict) or set(cfg) != {"schema_version", "sources"}
+            or type(cfg["schema_version"]) is not int or cfg["schema_version"] != 1
+            or not isinstance(cfg["sources"], list) or not cfg["sources"]):
+        raise Refuse("--sources: {schema_version: 1, sources: [a non-empty list]}")
     names = set()
     for s in cfg["sources"]:
         if not isinstance(s, dict) or not set(s) <= {"name", "commit", "visibility", "licence", "exclude"}:
@@ -337,25 +430,34 @@ def load_sources(path):
 
 
 def load_audit(path, commit):
-    """Audit tier: {commit, declarations: {name: {sorry_free: bool, axioms: [..]}}}. Joined only at the same
+    """Audit tier: {commit, declarations: {name: {sorry_free: bool, axioms: [str]}}}. Joined only at the same
     commit (architect, #29 Q1); otherwise returned as stale and never used."""
-    a = json.loads(Path(path).read_text(encoding="utf-8"))
+    a = load_json_file(path, "--audit")
     if not isinstance(a, dict) or not isinstance(a.get("declarations"), dict) or not isinstance(a.get("commit"), str):
         raise Refuse(f"--audit {path}: {{commit, declarations: {{name: {{sorry_free, axioms}}}}}}")
+    for k, v in a["declarations"].items():
+        if (not isinstance(v, dict) or not isinstance(v.get("sorry_free"), bool) or not isinstance(v.get("axioms"), list)
+                or not all(isinstance(x, str) for x in v["axioms"])):
+            raise Refuse(f"--audit {path}: {k}: {{sorry_free: bool, axioms: [str]}}")
     if a["commit"] != commit:
         return None, {"file_sha256": sha256(Path(path).read_bytes()), "commit": a["commit"]}
-    for k, v in a["declarations"].items():
-        if not isinstance(v, dict) or not isinstance(v.get("sorry_free"), bool) or not isinstance(v.get("axioms"), list):
-            raise Refuse(f"--audit {path}: {k}: {{sorry_free: bool, axioms: [...]}}")
     return a["declarations"], None
+
+
+def load_cth(path):
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise Refuse(f"--cth {path}: {e}")
+    return {ln.strip() for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")}
 
 
 def pairs(values, flag):
     out = {}
     for v in values or []:
-        if "=" not in v:
+        k, sep, p = v.partition("=")
+        if not sep or not k or not p:
             raise Refuse(f"{flag} wants NAME=PATH, got {v!r}")
-        k, p = v.split("=", 1)
         if k in out:
             raise Refuse(f"{flag}: {k} given twice")
         out[k] = p
@@ -363,20 +465,43 @@ def pairs(values, flag):
 
 
 def require_commit(s, path):
+    """The pin must name a commit object (not a tree, a blob, or a tag that peels to one; Gemini m3)."""
     try:
-        git(path, "cat-file", "-e", f"{s['commit']}^{{commit}}")
+        typ = git(path, "cat-file", "-t", s["commit"]).strip()
     except OSError:
         raise Refuse(f"{s['name']}: pinned commit {s['commit']} is not in {path}")
+    if typ != b"commit":
+        raise Refuse(f"{s['name']}: {s['commit']} is a {typ.decode()}, not a commit")
+
+
+def out_guard(out, allow):
+    """Refuse an --out inside any git repository (work tree, .git dir or bare repo), and fail closed when git
+    cannot say (B4). Checked before anything is created."""
+    if allow:
+        return
+    p = Path(out).resolve()
+    anc = p
+    while not anc.exists():
+        anc = anc.parent
+    for q in [anc, *anc.parents]:
+        if q.name == ".git" or (q / ".git").exists() or (q / "HEAD").is_file() and (q / "objects").is_dir():
+            raise Refuse(f"--out {out} is inside a git repository: declarations.jsonl carries private statements")
+    r = subprocess.run(["git", "-C", str(anc), "rev-parse", "--git-dir"], capture_output=True)
+    if r.returncode == 0:
+        raise Refuse(f"--out {out} is inside a git repository: declarations.jsonl carries private statements")
+    if b"not a git repository" not in r.stderr.lower():
+        raise Refuse(f"--out {out}: git could not say whether it is inside a repository (fail closed)")
 
 
 def draw(sources, checkouts, n, seed):
-    """The control's sample: n (source, path) pairs drawn uniformly from every pinned .lean file. Uses the
-    pinned file lists only (git ls-tree), so the draw does not depend on the scanner."""
+    """The control's sample: n (source, path) pairs drawn uniformly from every pinned .lean file. Uses the pinned
+    file lists only (git ls-tree), so the draw does not depend on the scanner, nor on the order of --sources."""
     universe = []
     for s in sources:
         path = checkouts[s["name"]]
         require_commit(s, path)
-        universe += [(s["name"], f) for f in lean_files_at(path, s["commit"], s.get("exclude", []))]
+        universe += [(s["name"], f) for f, _ in lean_files_at(path, s["commit"], s.get("exclude", []))]
+    universe.sort()
     if n < 1 or n > len(universe):
         raise Refuse(f"--draw {n}: there are {len(universe)} pinned .lean files")
     picked = random.Random(seed).sample(universe, n)
@@ -402,39 +527,41 @@ def run(args):
         return {"draw": draw(sources, checkouts, args.draw, args.seed), "seed": args.seed}
     if args.out is None:
         raise Refuse("--out is required for a run")
+
+    # validate every input before anything is written (Gemini M5)
+    prepared = []
+    stale_audits = {}
+    for s in sources:
+        path = checkouts[s["name"]]
+        require_commit(s, path)
+        audit, stale = (load_audit(audits[s["name"]], s["commit"]) if s["name"] in audits else (None, None))
+        if stale:
+            stale_audits[s["name"]] = stale
+        cth = load_cth(cths[s["name"]]) if s["name"] in cths else None
+        prepared.append((s, path, audit, cth))
+    out_guard(args.out, args.allow_out_in_repo)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    inside = subprocess.run(["git", "-C", str(out), "rev-parse", "--is-inside-work-tree"], capture_output=True)
-    if inside.returncode == 0 and inside.stdout.strip() == b"true" and not args.allow_out_in_repo:
-        raise Refuse(f"--out {out} is inside a git work tree: declarations.jsonl carries private statements")
 
     summary = {"schema_version": 1, "tool_sha256": sha256(Path(__file__).read_bytes()),
-               "sources_sha256": sha256(Path(args.sources).read_bytes()), "sources": {}, "stale_audits": {}}
-    recs_path = out / "declarations.jsonl"
+               "sources_sha256": sha256(Path(args.sources).read_bytes()), "sources": {}, "stale_audits": stale_audits}
     h = hashlib.sha256()
-    with recs_path.open("w", encoding="utf-8") as fh, (out / "files.jsonl").open("w", encoding="utf-8") as ff:
-        for s in sources:
-            path = checkouts[s["name"]]
-            require_commit(s, path)
-            audit, stale = (load_audit(audits[s["name"]], s["commit"]) if s["name"] in audits else (None, None))
-            if stale:
-                summary["stale_audits"][s["name"]] = stale
-            cth = None
-            if s["name"] in cths:
-                cth = {ln.strip() for ln in Path(cths[s["name"]]).read_text(encoding="utf-8").splitlines()
-                       if ln.strip() and not ln.startswith("#")}
+    with (out / "declarations.jsonl").open("w", encoding="utf-8", newline="\n") as fh, \
+            (out / "files.jsonl").open("w", encoding="utf-8", newline="\n") as ff:
+        for s, path, audit, cth in prepared:
             col = {"files": 0, "declarations": 0, "theorem_lemma": 0, "theorem_lemma_no_local_sorry": 0,
                    "theorem_lemma_cth_linked": None if cth is None else 0,
                    "audited_sorry_free": None if audit is None else 0,
-                   "generated_attributes": {a: 0 for a in GENERATED_ATTRS + ("deriving",)},
+                   "generated_attributes": {a: 0 for a in GENERATED},
                    "undecodable_files": 0}
-            files = lean_files_at(path, s["commit"], s.get("exclude", []))
-            for f, data in read_at(path, s["commit"], files):
+            for f, data in read_at(path, lean_files_at(path, s["commit"], s.get("exclude", []))):
                 col["files"] += 1
                 try:
                     src = data.decode("utf-8")
                 except UnicodeDecodeError:
                     col["undecodable_files"] += 1
+                    ff.write(json.dumps({"source": s["name"], "path": f, "declarations": 0, "theorem_lemma": 0,
+                                         "undecodable": True}, sort_keys=True) + "\n")
                     continue
                 decls, gen = scan_file(src)
                 ff.write(json.dumps({"source": s["name"], "path": f, "declarations": len(decls),
