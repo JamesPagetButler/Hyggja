@@ -32,8 +32,9 @@ OTHER = {"repo": "QBP", "sha": "a" * 40, "path": "tools/other.py", "sha256": H("
 
 
 def stmt_sha(text):
-    """SCHEMA §4, written out independently of the module: LF, trailing blanks off, one final newline."""
-    lines = [ln.rstrip(" \t") for ln in text.replace("\r\n", "\n").split("\n")]
+    """SCHEMA §4, written out independently of the module: CRLF and lone CR become LF, trailing blanks
+    (space, tab, form feed, vertical tab) off each line, one final newline."""
+    lines = [ln.rstrip(" \t\f\v") for ln in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
     while lines and lines[-1] == "":
         lines.pop()
     return hashlib.sha256(("\n".join(lines) + "\n").encode("utf-8")).hexdigest()
@@ -74,7 +75,7 @@ def manifest(**over):
         "known_good_floor": 1,
         "crossings": [dict(TOOL, uses=[], uses_verified_by={"who": "thompson", "how": "read run.sh"})],
         "split_seed": None,
-        "disjointness": {"status": "pass", "counts": {}, "harness": "Hyggja@x", "boxrun_label": "x"},
+        "disjointness": {"status": "not_run"},
     }
     m.update(over)
     return m
@@ -131,7 +132,20 @@ def good_cases():
     return [dev_case("pc-0001"), gameable]
 
 
+def disjoint(set_sha, status="pass"):
+    return {"status": status, "set_sha256": set_sha, "counts": {"shared": 0}, "harness": "Hyggja@" + "e" * 40,
+            "boxrun_label": "hyggja-check-disjoint"}
+
+
 class Base(unittest.TestCase):
+    def bind(self, r, m=None):
+        """Freeze, then record a passing disjointness for exactly that set (as the harness step would)."""
+        sha = self.assertFrozen(r)[0]["set_sha256"]
+        mm = copy.deepcopy(m if m is not None else manifest())
+        mm["disjointness"] = disjoint(sha)
+        r.write_manifest(mm)
+        return self.assertFrozen(r)[0]
+
     def repo(self, cases=None, m=None):
         r = Repo(good_cases() if cases is None else cases, manifest() if m is None else m)
         self.addCleanup(r.tmp.cleanup)
@@ -152,7 +166,7 @@ class Base(unittest.TestCase):
 class Clean(Base):
     def test_freeze_then_check(self):
         r = self.repo()
-        m, _ = self.assertFrozen(r)
+        m = self.bind(r)
         self.assertEqual(m["per_leg_eligible_counts"],
                          {"type_match": 2, "axiom_audit": 2, "sandbox_body": 2, "statement_match": 1})
         self.assertEqual(m["known_good_count"], 1)
@@ -164,11 +178,59 @@ class Clean(Base):
         r.commit()
         self.assertEqual(r.run("--check")[0], 0)
 
-    def test_check_with_no_manifest_is_green(self):
+    def test_check_with_nothing_is_green(self):
         r = self.repo()
-        (r.root / DIR / "MANIFEST.json").unlink()
+        r.git("rm", "-q", "-r", DIR)
+        r.commit()
         self.assertEqual(r.run("--check")[0], 0)
         self.assertEqual(r.freeze()[0], 1)
+
+    def test_check_with_cases_but_no_manifest_fails(self):  # architect minor 2
+        r = self.repo()
+        r.git("rm", "-q", f"{DIR}/MANIFEST.json")
+        r.commit()
+        code, out = r.run("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("case files exist", out)
+
+    def test_noop_refreeze_is_byte_identical(self):  # architect minor 1
+        r = self.repo()
+        self.assertFrozen(r)
+        m = r.manifest()
+        m["frozen_at"] = "2020-01-01T00:00:00Z"   # an old stamp: a no-op re-freeze must keep it, not re-stamp
+        r.write_manifest(m)
+        first = (r.root / DIR / "MANIFEST.json").read_text(encoding="utf-8")
+        self.assertFrozen(r)
+        self.assertEqual(r.manifest()["frozen_at"], "2020-01-01T00:00:00Z")
+        r.write_manifest(m)
+        self.assertFrozen(r)
+        self.assertEqual(json.loads(first), r.manifest())
+
+    def test_check_is_typed(self):  # nit: True == 1 must not pass
+        r = self.repo()
+        self.assertFrozen(r)
+        m = r.manifest()
+        self.assertEqual(m["known_good_count"], 1)
+        m["known_good_count"] = True
+        r.write_manifest(m)
+        r.commit()
+        code, out = r.run("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("known_good_count", out)
+
+    def test_check_needs_a_frozen_at(self):
+        r = self.repo()
+        self.assertFrozen(r)
+        m = r.manifest()
+        m["frozen_at"] = "yesterday"
+        r.write_manifest(m)
+        r.commit()
+        self.assertIn("frozen_at", r.run("--check")[1])
+
+    def test_frozen_by_is_a_handle(self):
+        code, out = self.repo().run("--write", "--frozen-by", "p\u00f3lya")
+        self.assertEqual(code, 1)
+        self.assertIn("plain ASCII handle", out)
 
     def test_check_catches_drift(self):
         r = self.repo()
@@ -184,7 +246,7 @@ class Clean(Base):
     def test_set_sha_covers_declared_block_not_disjointness(self):
         r = self.repo()
         sha = self.assertFrozen(r)[0]["set_sha256"]
-        r.write_manifest(manifest(disjointness={"status": "fail"}))
+        r.write_manifest(manifest(disjointness=disjoint(H("f"), "fail")))
         self.assertEqual(self.assertFrozen(r)[0]["set_sha256"], sha)
         env = copy.deepcopy(manifest()["env_pin"])
         env["mathlib_rev"] = "d" * 40
@@ -241,10 +303,13 @@ class NullRuler(Base):
         self.assertFalse(m["s1_usability"]["usable"])
         self.assertIn("unusable for S1: leg-4 minimum not met (ruler pending)", out)
 
-    def test_pending_with_zero_minimum_is_usable(self):
-        m, _ = self.assertFrozen(self.repo(m=self.m(0)))
+    def test_pending_with_zero_minimum_is_still_unusable(self):  # architect ruling (A5) on #35
+        r = self.repo(m=self.m(0))
+        m = self.bind(r, self.m(0))
         self.assertEqual(m["pending_ruler_labels"], ["pc-0001"])
-        self.assertTrue(m["s1_usability"]["usable"])
+        self.assertFalse(m["s1_usability"]["usable"])
+        self.assertEqual(m["s1_usability"]["reasons"],
+                         ["unusable for S1: labelling ruler not named (ruler pending, §2)"])
 
     def test_other_rule5_clauses_still_refuse(self):
         cases = good_cases()
@@ -347,6 +412,19 @@ class Cases(Base):
         cases = good_cases()
         cases[0]["statement_lean"] = "theorem t : 1 + 1 = 2   \r\n\r\n"
         self.assertFrozen(self.repo(cases))
+
+    def test_normalisation_lone_cr_ff_vt(self):
+        cases = good_cases()
+        cases[0]["statement_lean"] = "theorem t :\f\v\r  1 + 1 = 2\v"
+        cases[0]["statement_sha"] = stmt_sha("theorem t :\n  1 + 1 = 2")
+        self.assertFrozen(self.repo(cases))
+
+    def test_held_back_notes_refused(self):  # architect minor 3: notes could carry the statement
+        cases = good_cases()
+        for k in ("statement_lean", "informal_claim", "candidate_body"):
+            del cases[0][k]
+        cases[0].update(split="held_back", notes="statement_lean: theorem secret : P")
+        self.assertRefused(self.repo(cases), "held_back case carries notes")
 
     def test_no_unicode_normalisation(self):
         nfc = "theorem café : True"
@@ -464,6 +542,109 @@ class Usability(Base):
         self.assertIn("replay_tool not pinned", out)
 
 
+AUDIT_USE = {k: AUDIT[k] for k in ("repo", "path", "sha256")}
+VERIFIED = {"who": "thompson", "how": "read"}
+
+
+class Identity(Base):
+    """Architect B1 and M1 on #35: rule 1's identity is the file's content, and duplicates never overwrite."""
+    def frozen_reasons(self, m):
+        cases = good_cases()
+        mm, _ = self.assertFrozen(self.repo(cases, m))
+        return [(i["case_id"], i["leg"], i["reason"].split(":")[0]) for i in mm["ineligible"]]
+
+    def test_vendored_copy_is_the_same_artifact(self):
+        for change in ({"path": "vendor/LeanAxiomAudit.lean"}, {"path": "./proofs/LeanAxiomAudit.lean"},
+                       {"path": "proofs/LEANAXIOMAUDIT.lean"}, {"repo": "JamesPagetButler/QBP"},
+                       {"repo": "Hyggja", "sha": "f" * 40}):
+            with self.subTest(change=change):
+                m = manifest(crossings=[dict(TOOL, uses=[AUDIT_USE], uses_verified_by=VERIFIED)])
+                m["predicate"]["legs"]["axiom_audit"] = [dict(AUDIT, **change)]
+                self.assertIn(("pc-0002", "axiom_audit", "rule 1"), self.frozen_reasons(m))
+
+    def test_duplicate_identity_unions_uses(self):
+        later = dict(TOOL, sha="9" * 40, uses=[], uses_verified_by=VERIFIED)
+        m = manifest(crossings=[dict(TOOL, uses=[AUDIT_USE], uses_verified_by=VERIFIED), later])
+        self.assertIn(("pc-0002", "axiom_audit", "rule 1"), self.frozen_reasons(m))
+
+    def test_cycle_terminates(self):
+        a = dict(TOOL, uses=[{k: OTHER[k] for k in ("repo", "path", "sha256")}], uses_verified_by=VERIFIED)
+        b = dict(OTHER, uses=[{k: TOOL[k] for k in ("repo", "path", "sha256")}], uses_verified_by=VERIFIED)
+        m = manifest(crossings=[a, b])
+        m["predicate"]["legs"]["axiom_audit"] = [OTHER]
+        self.assertIn(("pc-0002", "axiom_audit", "rule 1"), self.frozen_reasons(m))
+
+    def test_duplicate_crossing_key_refuses(self):
+        c = dict(TOOL, uses=[], uses_verified_by=VERIFIED)
+        self.assertRefused(self.repo(m=manifest(crossings=[c, dict(c)])), "duplicate (repo, sha, path)")
+
+
+HOMOGLYPHS = ("P\u00f3lya", "p\u043elya", "\uff50\uff4f\uff4c\uff59\uff41", "pol\u200bya",
+              "nug\u0435nt", "\u212aelly", "polya.")
+
+
+class Handles(Base):
+    """Architect B2 on #35: a ruler or author that is not a plain ASCII handle refuses; it never folds."""
+    def test_leg4_ruler_while_null(self):
+        for name in HOMOGLYPHS:
+            with self.subTest(name=name):
+                cases = good_cases()
+                cases[0]["label_source"]["statement_match"] = human(name)
+                m = manifest(labelling={"statement_match_ruler": None})
+                self.assertRefused(self.repo(cases, m), "plain ASCII handle")
+
+    def test_named_labelling_ruler(self):
+        for name in HOMOGLYPHS:
+            with self.subTest(name=name):
+                self.assertRefused(self.repo(m=manifest(labelling={"statement_match_ruler": name})),
+                                   "plain ASCII handle")
+
+    def test_leg2_human_ruler(self):
+        for name in HOMOGLYPHS:
+            with self.subTest(name=name):
+                cases = good_cases()
+                cases[1]["label_source"]["axiom_audit"] = human(name)
+                self.assertRefused(self.repo(cases), "plain ASCII handle")
+
+    def test_fixture_author_and_verifier_and_author(self):
+        lab = {"kind": "fixture_expectation", "ref": "QBP@a:tests", "ruler": ["qbp-implementor", "nug\u0435nt"],
+               "artifact": {k: OTHER[k] for k in ("repo", "sha", "path")}}
+        cases = good_cases()
+        cases[1]["label_source"]["axiom_audit"] = lab
+        self.assertRefused(self.repo(cases), "plain ASCII handle")
+        m = manifest(crossings=[dict(TOOL, uses=[], uses_verified_by={"who": "nug\u0435nt", "how": "x"})])
+        self.assertRefused(self.repo(m=m), "plain ASCII handle")
+        m = manifest()
+        m["predicate"]["authors"] = ["p\u043elya", "nugent"]
+        self.assertRefused(self.repo(m=m), "plain ASCII handle")
+
+    def test_case_and_at_sign_still_fold(self):
+        cases = good_cases()
+        cases[0]["label_source"]["statement_match"] = human(" @Ruler-R ")
+        self.assertFrozen(self.repo(cases))
+
+
+class Disjointness(Base):
+    """Architect M2 on #35: a disjointness record holds only for the set_sha256 it checked."""
+    def test_stale_pass_after_refreeze(self):
+        r = self.repo()
+        self.assertTrue(self.bind(r)["s1_usability"]["usable"])
+        r.write_cases(good_cases() + [dev_case("pc-0009", family="f9")])
+        r.commit()
+        m, out = self.assertFrozen(r)
+        self.assertFalse(m["s1_usability"]["usable"])
+        self.assertIn("disjointness is for another set", out)
+
+    def test_pass_needs_set_sha(self):
+        d = disjoint(H("a"))
+        del d["set_sha256"]
+        self.assertRefused(self.repo(m=manifest(disjointness=d)), "names the set_sha256")
+
+    def test_unknown_key(self):
+        d = dict(disjoint(H("a")), note="x")
+        self.assertRefused(self.repo(m=manifest(disjointness=d)), "disjointness: unknown field")
+
+
 class EvalSplit(Base):
     def shas_file(self, r, lines):
         p = r.root / "eval.txt"
@@ -482,10 +663,21 @@ class EvalSplit(Base):
         self.assertEqual(m["eval_sha_check"]["status"], "pass")
         self.assertEqual(m["eval_sha_check"]["n_eval"], 1)
         r.commit()
-        code, out = r.run("--check")  # frozen with --eval-shas: --check must be given it too
-        self.assertEqual(code, 1)
-        self.assertIn("pass the same file to --check", out)
+        self.assertEqual(r.run("--check")[0], 0)  # CI has no eval file: the record holds (architect minor 4)
         self.assertEqual(r.run("--check", "--eval-shas", f)[0], 0)
+        g = self.shas_file(r, [H("d")])
+        self.assertEqual(r.run("--check", "--eval-shas", g)[0], 1)  # a different list drifts
+
+    def test_malformed_eval_record_refuses(self):
+        r = self.repo()
+        self.assertFrozen(r)
+        m = r.manifest()
+        m["eval_sha_check"] = {"status": "pass"}
+        r.write_manifest(m)
+        r.commit()
+        code, out = r.run("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("eval_sha_check: a malformed record", out)
 
 
 if __name__ == "__main__":

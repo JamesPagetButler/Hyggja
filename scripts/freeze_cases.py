@@ -8,19 +8,22 @@ model, no network. stdlib only. It reads only git-tracked files, and it never re
 Input: harness/cases/predicate/*.jsonl (one PredicateCase per line) and the DECLARED fields of
 harness/cases/predicate/MANIFEST.json (written by hand from the S1 pre-registration):
     schema_version, predicate, labelling, env_pin, per_leg_minimums, known_good_floor, crossings,
-    split_seed, disjointness (recorded later by the harness's check-disjoint step; not hashed)
+    split_seed, disjointness (recorded later by the harness's check-disjoint step, naming the set_sha256 it
+    checked; not hashed)
 Output (--write): the same MANIFEST.json with the DERIVED fields filled in:
     frozen_at, frozen_by, files, split_counts, per_leg_eligible_counts, known_limit_counts,
     known_good_count, pending_ruler_labels, ineligible, eval_sha_check, declared_sha256, set_sha256,
     s1_usability
 --check recomputes the derived fields and fails on any drift (frozen_at and frozen_by excepted), so CI can
-hold a committed MANIFEST.json to the case files beside it.
+hold a committed MANIFEST.json to the case files beside it. Without --eval-shas, --check holds the recorded
+eval_sha_check (CI has no copy of the evaluation list). Rulers and authors are plain ASCII handles (B2).
 
 A REFUSAL (exit 1) means the set cannot be frozen: malformed input, a rule that cannot be evaluated,
 a rule-5 violation, a per-leg minimum unmet on legs 1-3, or the known-good floor unmet. An INELIGIBLE label
 stays in the set (it still runs as a regression case) and does not count toward its leg. A set can be
-frozen but NOT USABLE for S1: the leg-4 minimum unmet while the labelling ruler is null (#21), the
-disjointness record not passing (§1), or no replay tool pinned. That is reported in s1_usability.
+frozen but NOT USABLE for S1: the labelling ruler null (architect ruling on #35), the leg-4 minimum unmet
+while it is (#21), the disjointness record not passing or naming another set (§1), or no replay tool
+pinned. That is reported in s1_usability.
 
     python3 scripts/freeze_cases.py --check [--root .]
     python3 scripts/freeze_cases.py --write --frozen-by polya [--root .] [--eval-shas FILE]
@@ -60,10 +63,13 @@ DERIVED = ("frozen_at", "frozen_by", "files", "split_counts", "per_leg_eligible_
            "set_sha256", "s1_usability")
 UNCHECKED_DERIVED = ("frozen_at", "frozen_by")
 DISJOINT_STATUS = ("pass", "fail", "not_run")
+DISJOINT_KEYS = ("status", "counts", "harness", "boxrun_label", "set_sha256")
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 CASE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+HANDLE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 
 class Refuse(Exception):
@@ -102,9 +108,17 @@ def normalise_statement(text):
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
-def handle(name):
-    """Compare seats and people by a normalised handle: '@Polya ' and 'polya' are the same ruler."""
-    return name.strip().lstrip("@").strip().lower() if isinstance(name, str) else None
+def handle(name, where="a handle"):
+    """A seat or person, as a plain ASCII handle: '@Polya ' and 'polya' are the same ruler.
+    Fail closed rather than fold (architect B2 on #35): after stripping whitespace and '@', the name must be
+    ASCII and, lowercased, match [a-z0-9][a-z0-9-]*, or the freeze refuses. So 'Pólya', a Cyrillic 'о', a
+    fullwidth letter, a zero-width space or the Kelvin sign never passes as a different ruler."""
+    if not isinstance(name, str):
+        raise Refuse(f"{where}: a handle must be a string")
+    h = name.strip().lstrip("@").strip()
+    if not h.isascii() or not HANDLE.match(h.lower()):
+        raise Refuse(f"{where}: {name!r} is not a plain ASCII handle [a-z0-9-] (homoglyph guard)")
+    return h.lower()
 
 
 def _str(v):
@@ -140,6 +154,8 @@ def check_declared(m):
     authors = p.get("authors")
     if not isinstance(authors, list) or not authors or not all(_str(a) for a in authors):
         raise Refuse("predicate.authors: a non-empty list of names")
+    for a in authors:
+        handle(a, "predicate.authors")
     legs = p.get("legs")
     if not isinstance(legs, dict) or set(legs) != set(LEGS):
         raise Refuse(f"predicate.legs: exactly the legs {', '.join(LEGS)}")
@@ -150,6 +166,7 @@ def check_declared(m):
             if leg == "statement_match" and isinstance(e, dict) and set(e) == {"ruler"}:
                 if not _str(e["ruler"]):
                     raise Refuse(f"predicate.legs.statement_match[{i}]: empty ruler")
+                handle(e["ruler"], f"predicate.legs.statement_match[{i}].ruler")
                 continue
             _artifact_id(e, f"predicate.legs.{leg}[{i}]", need_sha256=True)
 
@@ -159,7 +176,8 @@ def check_declared(m):
     r = lab["statement_match_ruler"]
     if r is not None and not _str(r):
         raise Refuse("labelling.statement_match_ruler: a name, or null")
-    if r is not None and (handle(r) in {handle(a) for a in authors} or handle(r) in FORBIDDEN_LEG4_RULERS):
+    if r is not None and (handle(r, "labelling.statement_match_ruler") in {handle(a) for a in authors}
+                          or handle(r) in FORBIDDEN_LEG4_RULERS):
         raise Refuse("labelling.statement_match_ruler: may not be a predicate author (rule 5)")
 
     env = m["env_pin"]
@@ -204,13 +222,24 @@ def check_declared(m):
         v = c.get("uses_verified_by")
         if v is not None and (not isinstance(v, dict) or not _str(v.get("who")) or not _str(v.get("how"))):
             raise Refuse(f"crossings[{i}].uses_verified_by: {{who, how}}, or absent")
+        if v is not None:
+            handle(v["who"], f"crossings[{i}].uses_verified_by.who")
 
     if m["split_seed"] is not None and type(m["split_seed"]) is not int:
         raise Refuse("split_seed: an integer, or null")
 
     d = m.get("disjointness")
-    if d is not None and (not isinstance(d, dict) or d.get("status") not in DISJOINT_STATUS):
-        raise Refuse(f"disjointness: an object whose status is one of {', '.join(DISJOINT_STATUS)}")
+    if d is not None:
+        if not isinstance(d, dict) or d.get("status") not in DISJOINT_STATUS:
+            raise Refuse(f"disjointness: an object whose status is one of {', '.join(DISJOINT_STATUS)}")
+        extra = sorted(set(d) - set(DISJOINT_KEYS))
+        if extra:
+            raise Refuse(f"disjointness: unknown field(s) {', '.join(extra)}")
+        if d["status"] != "not_run":
+            if not isinstance(d.get("set_sha256"), str) or not HEX64.match(d["set_sha256"]):
+                raise Refuse("disjointness: a pass or fail record names the set_sha256 it checked (M2)")
+            if not _str(d.get("harness")) or not _str(d.get("boxrun_label")) or not isinstance(d.get("counts"), dict):
+                raise Refuse("disjointness: a pass or fail record needs counts, harness and boxrun_label")
 
 
 # ---------------------------------------------------------------- cases
@@ -245,7 +274,7 @@ def check_case(c, where):
         if sha256(normalise_statement(c["statement_lean"])) != c["statement_sha"]:
             raise Refuse(f"{where}: statement_sha does not match the normalised statement_lean (§4)")
     else:
-        present = [k for k in TEXT_FIELDS if k in c]
+        present = [k for k in TEXT_FIELDS + ("notes",) if k in c]
         if present:
             raise Refuse(f"{where}: a held_back case carries {', '.join(present)} (text lives only in the private store)")
 
@@ -301,20 +330,22 @@ def _crossing_key(a):
 
 
 def _identity(a):
-    return (a["repo"], a["path"], a["sha256"])
+    """Rule 1's identity is the file's CONTENT (architect B1 on #35): a vendored copy of the same bytes at
+    another path or in another repo is the same artifact. repo and path are kept for reporting only."""
+    return a["sha256"]
 
 
 def closure(crossing, crossings_by_identity):
-    """Rule 1: the artifact plus the transitive closure of crossings[].uses, by (repo, path, sha256)."""
+    """Rule 1: the artifact plus the transitive closure of crossings[].uses, by content identity. Every
+    crossing with the same bytes contributes its uses (M1: a later duplicate never overwrites an earlier one)."""
     out, todo = set(), [_identity(crossing)]
     while todo:
         ident = todo.pop()
         if ident in out:
             continue
         out.add(ident)
-        nxt = crossings_by_identity.get(ident)
-        if nxt is not None:
-            todo.extend(_identity(u) for u in nxt["uses"])
+        for c in crossings_by_identity.get(ident, ()):
+            todo.extend(_identity(u) for u in c["uses"])
     return out
 
 
@@ -324,17 +355,17 @@ def judge_label(case, leg, lab, m, ctx):
     if leg == "statement_match":
         if lab["kind"] != "human_ruling":
             raise Refuse(f"{case['case_id']}: statement_match label is {lab['kind']}, must be human_ruling (rule 5)")
-        if not _str(lab["ruler"]) or handle(lab["ruler"]) in authors | set(FORBIDDEN_LEG4_RULERS):
+        if not _str(lab["ruler"]) or handle(lab["ruler"], case["case_id"]) in authors | set(FORBIDDEN_LEG4_RULERS):
             raise Refuse(f"{case['case_id']}: statement_match ruler {lab['ruler']!r} is empty or a predicate author (rule 5)")
         named = m["labelling"]["statement_match_ruler"]
         if named is not None and handle(lab["ruler"]) != handle(named):
             raise Refuse(f"{case['case_id']}: statement_match ruler {lab['ruler']!r} is not the labelling ruler (rule 5)")
 
-    if lab["kind"] == "human_ruling" and handle(lab["ruler"]) in authors:
+    if lab["kind"] == "human_ruling" and handle(lab["ruler"], f"{case['case_id']} {leg} ruler") in authors:
         return "ineligible", "rule 2: ruler is a predicate author"
     if lab["kind"] == "fixture_expectation":
         names = lab["ruler"] if isinstance(lab["ruler"], list) else [lab["ruler"]]
-        if any(handle(n) in authors for n in names):
+        if any(handle(n, f"{case['case_id']} {leg} fixture author") in authors for n in names):
             return "ineligible", "rule 2: a fixture author is a predicate author"
 
     if lab["kind"] == "tool_output":
@@ -348,13 +379,12 @@ def judge_label(case, leg, lab, m, ctx):
             return "ineligible", "rule 1: the artifact or something it invokes is used by this leg"
 
     if leg == "statement_match":
+        # rule 5 has already forced a human_ruling here, so rule 3 compares rulers only (a leg-4 label never
+        # carries an artifact); an artifact entry in the mechanism list cannot match a human ruler
         mech = m["predicate"]["legs"]["statement_match"]
         mech_rulers = {handle(e["ruler"]) for e in mech if set(e) == {"ruler"}}
-        mech_arts = {(e["repo"], e["sha"], e["path"]) for e in mech if set(e) != {"ruler"}}
         if handle(lab["ruler"]) in mech_rulers:
             return "ineligible", "rule 3: the labeller is the predicate's leg-4 mechanism"
-        if lab.get("artifact") and _crossing_key(lab["artifact"]) in mech_arts:
-            return "ineligible", "rule 3: the label's artifact is the predicate's leg-4 mechanism"
         if m["labelling"]["statement_match_ruler"] is None:
             return "pending_ruler", "labelling ruler not yet named (§2, null-ruler rule)"
     return "eligible", ""
@@ -392,19 +422,21 @@ def dirty(root):
 
 # ---------------------------------------------------------------- the freeze
 
-def compute(root, m, eval_shas=None):
+def compute(root, m, eval_shas=None, eval_record=None):
     check_declared(m)
     authors = {handle(a) for a in m["predicate"]["authors"]} | set(FORBIDDEN_LEG4_RULERS)
     crossings = m["crossings"]
     ctx = {
         "authors": authors,
         "crossings_by_key": {_crossing_key(c): c for c in crossings},
-        "crossings_by_identity": {_identity(c): c for c in crossings},
+        "crossings_by_identity": {},
         "leg_identities": {leg: {_identity(e) for e in m["predicate"]["legs"][leg] if set(e) != {"ruler"}}
                            for leg in LEGS},
     }
     if len(ctx["crossings_by_key"]) != len(crossings):
         raise Refuse("crossings: duplicate (repo, sha, path)")
+    for c in crossings:
+        ctx["crossings_by_identity"].setdefault(_identity(c), []).append(c)
 
     files, cases, seen = [], [], set()
     for rel in tracked_case_files(root):
@@ -462,9 +494,27 @@ def compute(root, m, eval_shas=None):
         if overlap:
             raise Refuse(f"statement_sha shared with the evaluation split: {', '.join(overlap)} (§1, at freeze)")
         eval_check = {"status": "pass", "n_eval": len(eval_shas["shas"]), "sha256": eval_shas["sha256"]}
+    elif eval_record is not None:
+        # --check in CI has no copy of the evaluation list: it holds the recorded result (minor 4). The overlap
+        # itself was checked at --write; passing the file to --check re-checks it.
+        if (not isinstance(eval_record, dict) or set(eval_record) != {"status", "n_eval", "sha256"}
+                or eval_record["status"] != "pass" or type(eval_record["n_eval"]) is not int
+                or not isinstance(eval_record["sha256"], str) or not HEX64.match(eval_record["sha256"])):
+            raise Refuse("eval_sha_check: a malformed record")
+        eval_check = eval_record
+
+    declared = {k: m[k] for k in DECLARED}
+    declared_sha = sha256(canon(declared))
+    set_lines = "".join(f"{f['sha256']}  {f['path']}\n" for f in sorted(files, key=lambda f: f["path"]))
+    set_lines += f"{declared_sha}  MANIFEST.json#declared\n"
+    set_sha = sha256(set_lines.encode("ascii"))
 
     mins = m["per_leg_minimums"]
     usable, reasons = True, []
+    if m["labelling"]["statement_match_ruler"] is None:
+        # architect ruling (A5) on #35: S1 is the statement-match study, so a null ruler is always unusable
+        usable = False
+        reasons.append("unusable for S1: labelling ruler not named (ruler pending, §2)")
     for leg in LEGS:
         if eligible[leg] >= mins[leg]:
             continue
@@ -480,14 +530,13 @@ def compute(root, m, eval_shas=None):
     if d is None or d["status"] != "pass":
         usable = False
         reasons.append(f"unusable for S1: disjointness {'not recorded' if d is None else d['status']} (§1)")
+    elif d["set_sha256"] != set_sha:
+        usable = False
+        reasons.append("unusable for S1: disjointness is for another set (its set_sha256 differs; M2)")
     if m["env_pin"]["replay_tool"] is None:
         usable = False
         reasons.append("unusable for S1: env_pin.replay_tool not pinned (Hyggja#33)")
 
-    declared = {k: m[k] for k in DECLARED}
-    declared_sha = sha256(canon(declared))
-    set_lines = "".join(f"{f['sha256']}  {f['path']}\n" for f in sorted(files, key=lambda f: f["path"]))
-    set_lines += f"{declared_sha}  MANIFEST.json#declared\n"
     split_counts = {s: sum(1 for c in cases if c["split"] == s) for s in SPLITS}
     return {
         "files": files,
@@ -499,7 +548,7 @@ def compute(root, m, eval_shas=None):
         "ineligible": inelig,
         "eval_sha_check": eval_check,
         "declared_sha256": declared_sha,
-        "set_sha256": sha256(set_lines.encode("ascii")),
+        "set_sha256": set_sha,
         "s1_usability": {"usable": usable, "reasons": reasons},
     }
 
@@ -531,10 +580,15 @@ def main(argv=None):
     if a.write and not _str(a.frozen_by):
         ap.error("--write needs --frozen-by")
     try:
+        if a.write:
+            frozen_by = handle(a.frozen_by, "--frozen-by")
         if not mpath.is_file():
-            print(f"freeze: no {CASES_DIR}/{MANIFEST}: nothing to check" if a.check else
-                  f"freeze: REFUSED: {CASES_DIR}/{MANIFEST} is missing (write the declared fields first)")
-            return 0 if a.check else 1
+            if a.write:
+                raise Refuse(f"{CASES_DIR}/{MANIFEST} is missing (write the declared fields first)")
+            if tracked_case_files(root):
+                raise Refuse(f"case files exist but {CASES_DIR}/{MANIFEST} does not (minor 2: no gate by deletion)")
+            print(f"freeze: no {CASES_DIR}/{MANIFEST} and no case files: nothing to check")
+            return 0
         m = load_json(mpath.read_text(encoding="utf-8"))
         if not isinstance(m, dict):
             raise Refuse("MANIFEST.json: a JSON object")
@@ -543,9 +597,14 @@ def main(argv=None):
             if left:
                 raise Refuse(f"uncommitted changes under {CASES_DIR}: {', '.join(left)} (freeze what is committed)")
         eval_shas = load_eval_shas(a.eval_shas) if a.eval_shas else None
+        record = None
         if a.check and eval_shas is None and (m.get("eval_sha_check") or {}).get("status") == "pass":
-            raise Refuse("the manifest was frozen with --eval-shas; pass the same file to --check")
-        derived = compute(root, m, eval_shas)
+            record = m["eval_sha_check"]
+        derived = compute(root, m, eval_shas, record)
+        if a.check:
+            if not isinstance(m.get("frozen_at"), str) or not UTC.match(m["frozen_at"]):
+                raise Refuse("frozen_at: missing or not a UTC timestamp (the manifest is not frozen)")
+            handle(m.get("frozen_by"), "frozen_by")
     except Refuse as e:
         print(f"freeze: REFUSED: {e}")
         return 1
@@ -555,7 +614,7 @@ def main(argv=None):
 
     report(derived)
     if a.check:
-        drift = [k for k in derived if m.get(k) != derived[k]]
+        drift = [k for k in derived if k not in m or canon(m[k]) != canon(derived[k])]  # typed: True != 1
         if drift:
             print(f"freeze: DRIFT: MANIFEST.json does not match the case files: {', '.join(drift)}")
             return 1
@@ -565,8 +624,12 @@ def main(argv=None):
     if "disjointness" in m:
         out["disjointness"] = m["disjointness"]
     out.update(derived)
-    out["frozen_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    out["frozen_by"] = a.frozen_by.strip()
+    unchanged = all(k in m and canon(m[k]) == canon(derived[k]) for k in derived)
+    if unchanged and isinstance(m.get("frozen_at"), str) and UTC.match(m["frozen_at"]) and "frozen_by" in m:
+        out["frozen_at"], out["frozen_by"] = m["frozen_at"], m["frozen_by"]   # minor 1: a no-op re-freeze
+    else:
+        out["frozen_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        out["frozen_by"] = frozen_by
     mpath.write_text(json.dumps(out, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"freeze: FROZEN: set_sha256 {derived['set_sha256']} (post it on Hyggja#8 and the PR)")
     return 0
