@@ -28,9 +28,14 @@ for m in $MUTANTS; do
     echo "MUTANT $NAME/$m: does not compile"; fail=1; continue
   fi
   # --foreground keeps the mutant in boxrun's process group, so its thermal pause and RSS cap still reach it
-  # (a bare `timeout` starts a new group: the QBP#824 class). No mutant should need it; it is a backstop only.
-  if (cd "$W" && timeout --foreground 30 python3 -m unittest discover -s tests >/dev/null 2>&1); then
+  # (a bare `timeout` starts a new group: the QBP#824 class). A timeout fails the run: no mutant may hang.
+  # 120 s, not 30: boxrun's thermal pause stops the suite but not the wall clock (a 4 s suite timed out at 30 s).
+  (cd "$W" && timeout --foreground 120 python3 -m unittest discover -s tests >/dev/null 2>&1)
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
     echo "MUTANT $NAME/$m: SURVIVED"; fail=1
+  elif [ "$rc" -eq 124 ]; then
+    echo "MUTANT $NAME/$m: TIMED OUT (a hang is not a kill)"; fail=1   # Gemini T3 m13 on #35
   else
     echo "MUTANT $NAME/$m: killed"
   fi

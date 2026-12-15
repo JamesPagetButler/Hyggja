@@ -34,8 +34,10 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import re
 import subprocess
+import tempfile
 import sys
 from pathlib import Path
 
@@ -65,13 +67,17 @@ UNCHECKED_DERIVED = ("frozen_at", "frozen_by")
 DISJOINT_STATUS = ("pass", "fail", "not_run")
 DISJOINT_KEYS = ("status", "counts", "harness", "boxrun_label", "set_sha256")
 
-HEX64 = re.compile(r"^[0-9a-f]{64}$")
-HEX40 = re.compile(r"^[0-9a-f]{40}$")
-CASE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-HANDLE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-FAMILY_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")                    # held_back family: a slug, never prose
-SOURCE_ID = re.compile(r"^[a-z][a-z0-9-]{0,15}:[A-Za-z0-9._/#-]{1,64}$")  # held_back source: scheme:id, never prose
-UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+# \A ... \Z, never ^ ... $: Python's $ also matches before a trailing newline (Gemini T3 B1 on #35)
+HEX64 = re.compile(r"\A[0-9a-f]{64}\Z")
+HEX40 = re.compile(r"\A[0-9a-f]{40}\Z")
+CASE_ID = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
+HANDLE = re.compile(r"\A[a-z0-9][a-z0-9-]*\Z")
+FAMILY_SLUG = re.compile(r"\A[a-z0-9][a-z0-9-]{0,40}\Z")                    # held_back family: a slug, never prose
+SOURCE_ID = re.compile(r"\A[a-z][a-z0-9-]{0,15}:[A-Za-z0-9._/#-]{1,64}\Z")  # held_back source: scheme:id, never prose
+UTC = re.compile(r"\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
+CASE_FILE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]*\.(jsonl|md)\Z")       # Gemini M6: names that hash cleanly
+TOKEN = re.compile(r"\A[^\s]{1,200}\Z")                                     # held_back ref/artifact: no prose
+GIT_FILE_MODES = ("100644", "100755")                                        # Gemini B2: no symlink, no gitlink
 
 
 class Refuse(Exception):
@@ -87,13 +93,24 @@ def _no_dup_pairs(pairs):
     return seen
 
 
+def _no_constants(name):
+    raise ValueError(f"non-standard JSON constant {name}")
+
+
 def load_json(text):
-    return json.loads(text, object_pairs_hook=_no_dup_pairs)
+    return json.loads(text, object_pairs_hook=_no_dup_pairs, parse_constant=_no_constants)
 
 
 def canon(obj):
     """Canonical JSON bytes: sorted keys, no spaces, ASCII-escaped, so a hash is stable across tools."""
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("ascii")
+
+
+def _keys(obj, allowed, where):
+    """Gemini m10: a fixed-schema object refuses unknown keys (a typo like uses_verifed_by never passes)."""
+    extra = sorted(set(obj) - set(allowed))
+    if extra:
+        raise Refuse(f"{where}: unknown field(s) {', '.join(extra)}")
 
 
 def sha256(data):
@@ -129,9 +146,10 @@ def _str(v):
 
 # ---------------------------------------------------------------- declared block
 
-def _artifact_id(a, where, need_sha256):
+def _artifact_id(a, where, need_sha256, allowed=None):
     if not isinstance(a, dict):
         raise Refuse(f"{where}: must be an object")
+    _keys(a, allowed or (("repo", "sha", "path") + (("sha256",) if need_sha256 else ())), where)
     for k in ("repo", "sha", "path") + (("sha256",) if need_sha256 else ()):
         if not _str(a.get(k)):
             raise Refuse(f"{where}: missing {k}")
@@ -147,12 +165,13 @@ def check_declared(m):
     unknown = sorted(set(m) - set(DECLARED) - set(POST_FREEZE) - set(DERIVED))
     if unknown:
         raise Refuse(f"MANIFEST.json: unknown field(s) {', '.join(unknown)} (fail closed)")
-    if m["schema_version"] != SCHEMA_VERSION:
+    if type(m["schema_version"]) is not int or m["schema_version"] != SCHEMA_VERSION:
         raise Refuse(f"MANIFEST.json: schema_version must be {SCHEMA_VERSION}")
 
     p = m["predicate"]
     if not isinstance(p, dict) or not _str(p.get("revision")):
         raise Refuse("predicate: needs a revision")
+    _keys(p, ("revision", "authors", "legs"), "predicate")
     authors = p.get("authors")
     if not isinstance(authors, list) or not authors or not all(_str(a) for a in authors):
         raise Refuse("predicate.authors: a non-empty list of names")
@@ -175,6 +194,7 @@ def check_declared(m):
     lab = m["labelling"]
     if not isinstance(lab, dict) or "statement_match_ruler" not in lab:
         raise Refuse("labelling: needs statement_match_ruler (null until named)")
+    _keys(lab, ("statement_match_ruler",), "labelling")
     r = lab["statement_match_ruler"]
     if r is not None and not _str(r):
         raise Refuse("labelling.statement_match_ruler: a name, or null")
@@ -185,6 +205,7 @@ def check_declared(m):
     env = m["env_pin"]
     if not isinstance(env, dict):
         raise Refuse("env_pin: an object")
+    _keys(env, ("lean_toolchain", "mathlib_rev", "replay_tool", "inference_runtime"), "env_pin")
     for k in ("lean_toolchain", "mathlib_rev", "replay_tool", "inference_runtime"):
         if k not in env:
             raise Refuse(f"env_pin: missing {k}")
@@ -196,6 +217,7 @@ def check_declared(m):
     if rt is not None:
         if not isinstance(rt, dict) or not all(_str(rt.get(k)) for k in ("name", "version", "sha256", "command")):
             raise Refuse("env_pin.replay_tool: {name, version, sha256, command} or null (Hyggja#33)")
+        _keys(rt, ("name", "version", "sha256", "command"), "env_pin.replay_tool")
         if not HEX64.match(rt["sha256"]):
             raise Refuse("env_pin.replay_tool.sha256: 64 lowercase hex")
     ir = env["inference_runtime"]
@@ -214,17 +236,20 @@ def check_declared(m):
     if not isinstance(m["crossings"], list):
         raise Refuse("crossings: a list")
     for i, c in enumerate(m["crossings"]):
-        _artifact_id(c, f"crossings[{i}]", need_sha256=True)
+        _artifact_id(c, f"crossings[{i}]", need_sha256=True,
+                     allowed=("repo", "sha", "path", "sha256", "uses", "uses_verified_by"))
         if not isinstance(c.get("uses"), list):
             raise Refuse(f"crossings[{i}].uses: a list (empty if it invokes nothing)")
         for j, u in enumerate(c["uses"]):
             if not isinstance(u, dict) or not all(_str(u.get(k)) for k in ("repo", "path", "sha256")) \
                     or not HEX64.match(u["sha256"]):
                 raise Refuse(f"crossings[{i}].uses[{j}]: {{repo, path, sha256}}")
+            _keys(u, ("repo", "path", "sha256"), f"crossings[{i}].uses[{j}]")
         v = c.get("uses_verified_by")
         if v is not None and (not isinstance(v, dict) or not _str(v.get("who")) or not _str(v.get("how"))):
             raise Refuse(f"crossings[{i}].uses_verified_by: {{who, how}}, or absent")
         if v is not None:
+            _keys(v, ("who", "how"), f"crossings[{i}].uses_verified_by")
             handle(v["who"], f"crossings[{i}].uses_verified_by.who")
 
     if m["split_seed"] is not None and type(m["split_seed"]) is not int:
@@ -304,10 +329,10 @@ def check_case(c, where):
             continue
         if leg not in ls:
             raise Refuse(f"{where}: label_source.{leg} missing (required unless the leg is n/a)")
-        check_label(ls[leg], f"{where}: label_source.{leg}")
+        check_label(ls[leg], f"{where}: label_source.{leg}", held_back=c["split"] == "held_back")
 
 
-def check_label(lab, where):
+def check_label(lab, where, held_back=False):
     if not isinstance(lab, dict):
         raise Refuse(f"{where}: an object")
     unknown = sorted(set(lab) - {"kind", "artifact", "ref", "ruler"})
@@ -330,6 +355,11 @@ def check_label(lab, where):
             raise Refuse(f"{where}: a fixture_expectation names its author(s) in ruler")
     if lab["kind"] == "tool_output" and "ruler" in lab:
         raise Refuse(f"{where}: a tool_output has no ruler")
+    if held_back:
+        # Gemini m11: on a held_back case every free-text field is a bounded token, never prose
+        vals = [lab["ref"]] + [lab["artifact"][k] for k in ("repo", "sha", "path")] if "artifact" in lab else [lab["ref"]]
+        if not all(TOKEN.match(v) for v in vals):
+            raise Refuse(f"{where}: on a held_back case, ref and artifact fields are single tokens, never prose")
 
 
 def _crossing_key(a):
@@ -342,13 +372,13 @@ def _identity(a):
     return a["sha256"]
 
 
-def closure(crossing, crossings_by_identity):
+def closure(crossing, crossings_by_identity, verified=lambda c: True):
     """Rule 1: the artifact plus the transitive closure of crossings[].uses, by content identity. Every
     crossing with the same bytes contributes its uses (M1: a later duplicate never overwrites an earlier one).
     Bounded: each identity is expanded once, so at most 1 + (all uses) items are ever popped; past that
     bound it raises rather than loops, so a broken cycle guard fails as an assertion, not a hang."""
     bound = 1 + sum(len(c["uses"]) for group in crossings_by_identity.values() for c in group)
-    out, todo, steps = set(), [_identity(crossing)], 0
+    out, todo, steps, unverified = set(), [_identity(crossing)], 0, False
     while todo:
         steps += 1
         if steps > bound:
@@ -357,9 +387,12 @@ def closure(crossing, crossings_by_identity):
         if ident in out:
             continue
         out.add(ident)
-        for c in crossings_by_identity.get(ident, ()):
+        group = crossings_by_identity.get(ident, ())
+        if group and not any(verified(c) for c in group):
+            unverified = True   # Gemini M3: rule 4 applies to every crossing the closure reaches
+        for c in group:
             todo.extend(_identity(u) for u in c["uses"])
-    return out
+    return out, unverified
 
 
 def judge_label(case, leg, lab, m, ctx):
@@ -378,17 +411,21 @@ def judge_label(case, leg, lab, m, ctx):
         return "ineligible", "rule 2: ruler is a predicate author"
     if lab["kind"] == "fixture_expectation":
         names = lab["ruler"] if isinstance(lab["ruler"], list) else [lab["ruler"]]
-        if any(handle(n, f"{case['case_id']} {leg} fixture author") in authors for n in names):
+        norm = [handle(n, f"{case['case_id']} {leg} fixture author") for n in names]  # every name checked (m8)
+        if any(h in authors for h in norm):
             return "ineligible", "rule 2: a fixture author is a predicate author"
 
     if lab["kind"] == "tool_output":
         c = ctx["crossings_by_key"].get(_crossing_key(lab["artifact"]))
         if c is None:
             return "ineligible", "rule 4: tool_output artifact is not a declared crossing"
-        v = c.get("uses_verified_by")
-        if v is None or handle(v["who"]) in authors:
-            return "ineligible", "rule 4: the crossing's uses are unverified, or verified by a predicate author"
-        if closure(c, ctx["crossings_by_identity"]) & ctx["leg_identities"][leg]:
+        def independent(x):
+            w = x.get("uses_verified_by")
+            return w is not None and handle(w["who"]) not in authors
+        reached, unverified = closure(c, ctx["crossings_by_identity"], independent)
+        if unverified:
+            return "ineligible", "rule 4: the crossing, or one it invokes, is unverified or verified by a predicate author"
+        if reached & ctx["leg_identities"][leg]:
             return "ineligible", "rule 1: the artifact or something it invokes is used by this leg"
 
     if leg == "statement_match":
@@ -412,15 +449,37 @@ def git(root, *args):
     return r.stdout
 
 
+def check_root(root):
+    """Gemini B2 and m12: --root is the git top level, and no directory on the way to the cases, nor the
+    manifest, is a symlink, so nothing read or written can land outside the repository."""
+    top = Path(git(root, "rev-parse", "--show-toplevel").decode("utf-8").strip()).resolve()
+    if top != Path(root).resolve():
+        raise Refuse(f"--root must be the repository top level ({top})")
+    p = Path(root)
+    for part in ("harness", "cases", "predicate", MANIFEST):
+        p = p / part
+        if p.is_symlink():
+            raise Refuse(f"{p}: a symlink (fail closed: reads and writes stay inside the repository)")
+        if p.exists() and not p.resolve().is_relative_to(top):
+            raise Refuse(f"{p}: resolves outside the repository")
+
+
 def tracked_case_files(root):
-    out = git(root, "ls-files", "-z", "--", CASES_DIR)
-    files = sorted(p for p in out.decode("utf-8").split("\0") if p)
+    out = git(root, "ls-files", "-z", "-s", "--", CASES_DIR)
     jsonl = []
-    for p in files:
+    for entry in sorted(e for e in out.decode("utf-8").split("\0") if e):
+        meta, p = entry.split("\t", 1)
+        mode, _, stage = meta.split(" ")
+        if mode not in GIT_FILE_MODES or stage != "0":
+            raise Refuse(f"{p}: git mode {mode} stage {stage} (only plain files; no symlink, gitlink or conflict)")
         name = p[len(CASES_DIR) + 1:]
         if "/" in name:
             raise Refuse(f"{p}: no subdirectories under {CASES_DIR} (fail closed)")
+        if name.endswith((".jsonl", ".md")) and not CASE_FILE.match(name):
+            raise Refuse(f"{p}: file name must match {CASE_FILE.pattern}")
         if name.endswith(".jsonl"):
+            if (Path(root) / p).is_symlink():
+                raise Refuse(f"{p}: a symlink in the work tree (fail closed)")
             jsonl.append(p)
         elif name not in (MANIFEST, ".gitkeep") and not name.endswith(".md"):
             raise Refuse(f"{p}: not a case file (fail closed)")
@@ -428,9 +487,21 @@ def tracked_case_files(root):
 
 
 def dirty(root):
+    """Paths under the cases directory with uncommitted changes. Porcelain v1 -z: a rename or copy entry is
+    followed by a bare old-path token (Gemini m12), which is reported too."""
     out = git(root, "status", "--porcelain", "-z", "--untracked-files=all", "--", CASES_DIR)
-    entries = [e for e in out.decode("utf-8").split("\0") if e]
-    return [e[3:] for e in entries if e[3:] != f"{CASES_DIR}/{MANIFEST}"]
+    toks = out.decode("utf-8").split("\0")
+    paths, k = [], 0
+    while k < len(toks):
+        e = toks[k]
+        k += 1
+        if not e:
+            continue
+        paths.append(e[3:])
+        if e[0] in ("R", "C") and k < len(toks):
+            paths.append(toks[k])
+            k += 1
+    return [p for p in paths if p != f"{CASES_DIR}/{MANIFEST}"]
 
 
 # ---------------------------------------------------------------- the freeze
@@ -512,6 +583,7 @@ def compute(root, m, eval_shas=None, eval_record=None):
         # itself was checked at --write; passing the file to --check re-checks it.
         if (not isinstance(eval_record, dict) or set(eval_record) != {"status", "n_eval", "sha256"}
                 or eval_record["status"] != "pass" or type(eval_record["n_eval"]) is not int
+                or eval_record["n_eval"] < 1
                 or not isinstance(eval_record["sha256"], str) or not HEX64.match(eval_record["sha256"])):
             raise Refuse("eval_sha_check: a malformed record")
         eval_check = eval_record
@@ -568,14 +640,20 @@ def compute(root, m, eval_shas=None, eval_record=None):
 
 def load_eval_shas(path):
     raw = Path(path).read_bytes()
+    try:
+        text = raw.decode("ascii")
+    except UnicodeDecodeError:
+        raise Refuse(f"{path}: not ASCII")
     shas = set()
-    for i, line in enumerate(raw.decode("ascii").splitlines(), 1):
+    for i, line in enumerate(text.splitlines(), 1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         if not HEX64.match(line):
             raise Refuse(f"{path}:{i}: not a 64-hex statement_sha")
         shas.add(line)
+    if not shas:
+        raise Refuse(f"{path}: no statement_sha in it (an empty list would certify a check that never ran)")
     return {"shas": shas, "sha256": sha256(raw)}
 
 
@@ -597,6 +675,7 @@ def main(argv=None):
     try:
         if a.write:
             frozen_by = handle(a.frozen_by, "--frozen-by")
+        check_root(root)
         if not mpath.is_file():
             if a.write:
                 raise Refuse(f"{CASES_DIR}/{MANIFEST} is missing (write the declared fields first)")
@@ -604,9 +683,14 @@ def main(argv=None):
                 raise Refuse(f"case files exist but {CASES_DIR}/{MANIFEST} does not (minor 2: no gate by deletion)")
             print(f"freeze: no {CASES_DIR}/{MANIFEST} and no case files: nothing to check")
             return 0
-        m = load_json(mpath.read_text(encoding="utf-8"))
+        try:
+            m = load_json(mpath.read_text(encoding="utf-8"))
+        except (ValueError, UnicodeDecodeError) as e:
+            raise Refuse(f"MANIFEST.json: not valid JSON ({e})")
         if not isinstance(m, dict):
             raise Refuse("MANIFEST.json: a JSON object")
+        if "eval_sha_check" in m and not isinstance(m["eval_sha_check"], dict):
+            raise Refuse("eval_sha_check: a malformed record (not an object)")
         if a.write:
             left = dirty(root)
             if left:
@@ -643,12 +727,21 @@ def main(argv=None):
         out["disjointness"] = m["disjointness"]
     out.update(derived)
     unchanged = all(k in m and canon(m[k]) == canon(derived[k]) for k in derived)
-    if unchanged and isinstance(m.get("frozen_at"), str) and UTC.match(m["frozen_at"]) and "frozen_by" in m:
+    keep_by = isinstance(m.get("frozen_by"), str) and HANDLE.match(m["frozen_by"]) is not None
+    if unchanged and isinstance(m.get("frozen_at"), str) and UTC.match(m["frozen_at"]) and keep_by:
         out["frozen_at"], out["frozen_by"] = m["frozen_at"], m["frozen_by"]   # minor 1: a no-op re-freeze
     else:
         out["frozen_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         out["frozen_by"] = frozen_by
-    mpath.write_text(json.dumps(out, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    fd, tmp = tempfile.mkstemp(dir=str(mpath.parent), prefix=".MANIFEST.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(out, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n")
+        os.replace(tmp, mpath)   # atomic: a crash never leaves a half-written manifest (Gemini B2)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
     print(f"freeze: FROZEN: set_sha256 {derived['set_sha256']} (post it on Hyggja#8 and the PR)")
     return 0
 

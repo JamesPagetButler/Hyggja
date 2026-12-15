@@ -199,12 +199,19 @@ class Clean(Base):
         m = r.manifest()
         m["frozen_at"] = "2020-01-01T00:00:00Z"   # an old stamp: a no-op re-freeze must keep it, not re-stamp
         r.write_manifest(m)
-        first = (r.root / DIR / "MANIFEST.json").read_text(encoding="utf-8")
         self.assertFrozen(r)
         self.assertEqual(r.manifest()["frozen_at"], "2020-01-01T00:00:00Z")
-        r.write_manifest(m)
+        first = (r.root / DIR / "MANIFEST.json").read_text(encoding="utf-8")
         self.assertFrozen(r)
-        self.assertEqual(json.loads(first), r.manifest())
+        self.assertEqual((r.root / DIR / "MANIFEST.json").read_text(encoding="utf-8"), first)
+
+    def test_noop_refreeze_restamps_an_invalid_frozen_by(self):  # Gemini m9
+        r = self.repo()
+        self.assertFrozen(r)
+        m = r.manifest()
+        m["frozen_by"] = "p\u00f3lya"
+        r.write_manifest(m)
+        self.assertEqual(self.assertFrozen(r)[0]["frozen_by"], "tester")
 
     def test_check_is_typed(self):  # nit: True == 1 must not pass
         r = self.repo()
@@ -225,7 +232,9 @@ class Clean(Base):
         m["frozen_at"] = "yesterday"
         r.write_manifest(m)
         r.commit()
-        self.assertIn("frozen_at", r.run("--check")[1])
+        code, out = r.run("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("frozen_at", out)
 
     def test_frozen_by_is_a_handle(self):
         code, out = self.repo().run("--write", "--frozen-by", "p\u00f3lya")
@@ -576,7 +585,7 @@ class Identity(Base):
 
     def test_closure_is_bounded(self):  # architect round 2, item 1: a broken guard fails fast, not by timeout
         a = {"sha256": H("1"), "uses": [{"repo": "r", "path": "p", "sha256": H("1")}]}
-        self.assertEqual(fc.closure(a, {H("1"): [a]}), {H("1")})
+        self.assertEqual(fc.closure(a, {H("1"): [a]}), ({H("1")}, False))
 
     def test_cycle_terminates(self):
         a = dict(TOOL, uses=[{k: OTHER[k] for k in ("repo", "path", "sha256")}], uses_verified_by=VERIFIED)
@@ -654,6 +663,138 @@ class Disjointness(Base):
     def test_unknown_key(self):
         d = dict(disjoint(H("a")), note="x")
         self.assertRefused(self.repo(m=manifest(disjointness=d)), "disjointness: unknown field")
+
+
+class GeminiT3(Base):
+    """Gemini T3 leg on #35 (adjudicated by nugent): a regression test for each of items 1 to 12."""
+    def test_trailing_newline_statement_sha(self):  # B1
+        cases = good_cases()
+        cases[0]["statement_sha"] += "\n"
+        self.assertRefused(self.repo(cases), "statement_sha must be 64 lowercase hex")
+
+    def test_trailing_newline_case_id(self):  # B1
+        cases = good_cases()
+        cases[1]["case_id"] = "pc-0001\n"
+        self.assertRefused(self.repo(cases), "case_id must match")
+
+    def test_trailing_newline_artifact_sha256(self):  # B1: would split rule 1's identity
+        m = manifest()
+        m["predicate"]["legs"]["axiom_audit"] = [dict(AUDIT, sha256=AUDIT["sha256"] + "\n")]
+        self.assertRefused(self.repo(m=m), "sha256 must be 64 lowercase hex")
+
+    def test_tracked_symlink_case_file(self):  # B2
+        r = self.repo()
+        (r.root / "outside.jsonl").write_text("", encoding="utf-8")
+        (r.root / DIR / "link.jsonl").symlink_to(r.root / "outside.jsonl")
+        r.commit()
+        self.assertRefused(r, "git mode 120000")
+
+    def test_symlinked_manifest(self):  # B2
+        r = self.repo()
+        real = r.root / "elsewhere.json"
+        real.write_text((r.root / DIR / "MANIFEST.json").read_text(encoding="utf-8"), encoding="utf-8")
+        (r.root / DIR / "MANIFEST.json").unlink()
+        (r.root / DIR / "MANIFEST.json").symlink_to(real)
+        r.commit()
+        self.assertRefused(r, "a symlink")
+
+    def test_root_must_be_the_top_level(self):  # m12
+        r = self.repo()
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = fc.main(["--root", str(r.root / "harness"), "--write", "--frozen-by", "tester"])
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn("repository top level", out.getvalue())
+
+    def test_rule4_on_a_transitive_crossing(self):  # M3
+        b = dict(OTHER, uses=[])   # declared, never verified
+        a = dict(TOOL, uses=[{k: OTHER[k] for k in ("repo", "path", "sha256")}], uses_verified_by=VERIFIED)
+        cases = good_cases()
+        mm, _ = self.assertFrozen(self.repo(cases, manifest(crossings=[a, b])))
+        self.assertIn(("pc-0002", "axiom_audit", "rule 4"),
+                      [(i["case_id"], i["leg"], i["reason"].split(":")[0]) for i in mm["ineligible"]])
+
+    def test_empty_eval_list_refuses(self):  # M4
+        r = self.repo()
+        p = r.root.parent / (r.root.name + "-eval.txt")
+        p.write_text("# nothing\n", encoding="ascii")
+        self.addCleanup(p.unlink)
+        self.assertRefused(r, "no statement_sha in it", "--eval-shas", str(p))
+
+    def test_non_ascii_eval_list_refuses(self):  # M4: exit 1, not a traceback
+        r = self.repo()
+        p = r.root.parent / (r.root.name + "-eval.txt")
+        p.write_bytes("caf\u00e9\n".encode("utf-8"))
+        self.addCleanup(p.unlink)
+        self.assertRefused(r, "not ASCII", "--eval-shas", str(p))
+
+    def test_zero_n_eval_record_refuses(self):  # M4
+        r = self.repo()
+        self.assertFrozen(r)
+        m = r.manifest()
+        m["eval_sha_check"] = {"status": "pass", "n_eval": 0, "sha256": H("e")}
+        r.write_manifest(m)
+        r.commit()
+        code, out = r.run("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("eval_sha_check: a malformed record", out)
+
+    def test_non_dict_eval_record_refuses(self):  # M5
+        r = self.repo()
+        self.assertFrozen(r)
+        m = r.manifest()
+        m["eval_sha_check"] = "pass"
+        r.write_manifest(m)
+        r.commit()
+        code, out = r.run("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("not an object", out)
+
+    def test_odd_case_file_name(self):  # M6
+        r = self.repo()
+        r.write(f"{DIR}/caf\u00e9.jsonl", "")
+        r.commit()
+        self.assertRefused(r, "file name must match")
+
+    def test_schema_version_true(self):  # m7
+        self.assertRefused(self.repo(m=manifest(schema_version=True)), "schema_version must be 1")
+
+    def test_every_fixture_author_is_checked(self):  # m8
+        lab = {"kind": "fixture_expectation", "ref": "QBP@a:tests", "ruler": ["polya", "nug\u0435nt"],
+               "artifact": {k: OTHER[k] for k in ("repo", "sha", "path")}}
+        cases = good_cases()
+        cases[1]["label_source"]["axiom_audit"] = lab
+        self.assertRefused(self.repo(cases), "plain ASCII handle")
+
+    def test_nested_unknown_key(self):  # m10
+        c = dict(TOOL, uses=[], uses_verifed_by=VERIFIED)
+        self.assertRefused(self.repo(m=manifest(crossings=[c])), "unknown field(s) uses_verifed_by")
+
+    def test_nan_refused(self):  # m10
+        r = self.repo()
+        text = (r.root / DIR / "MANIFEST.json").read_text(encoding="utf-8")
+        r.write(f"{DIR}/MANIFEST.json", text.replace('"inference_runtime": null', '"inference_runtime": NaN'))
+        r.commit()
+        self.assertRefused(r, "not valid JSON")
+
+    def test_malformed_manifest_exits_1(self):  # m10
+        r = self.repo()
+        r.write(f"{DIR}/MANIFEST.json", "{not json")
+        r.commit()
+        self.assertRefused(r, "not valid JSON")
+
+    def test_held_back_ref_is_a_token(self):  # m11
+        cases = good_cases()
+        for k in ("statement_lean", "informal_claim", "candidate_body"):
+            del cases[0][k]
+        cases[0].update({"split": "held_back", "informal_source": "cat:x-1"})
+        cases[0]["label_source"]["type_match"] = human("thompson", ref="theorem secret : P")
+        self.assertRefused(self.repo(cases), "single tokens, never prose")
+
+    def test_staged_rename_is_dirty(self):  # m12
+        r = self.repo()
+        r.git("mv", f"{DIR}/a.jsonl", f"{DIR}/b.jsonl")
+        self.assertRefused(r, "uncommitted")
 
 
 class EvalSplit(Base):
