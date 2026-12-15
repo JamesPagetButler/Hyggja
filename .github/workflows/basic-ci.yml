@@ -12,9 +12,13 @@
 #                     with no duplicate keys, split exactly dev|held_back, and held_back cases carry no
 #                     statement text at any depth under any key spelling (SCHEMA.md §1, R3 option a); the
 #                     same leak caught in stray JSON outside harness/cases/.
-#   3. unit tests   - tests/test_check_repo.py (34 tests; expected values hardcoded, never imported).
-#   4. mutants      - tests/mutants_check_repo.sh + .py: 20 mutants, one per guard; each must turn the
-#                     suite red (a mutant that can't be built or compiled is a failure, not a kill).
+#   3. unit tests   - tests/test_check_repo.py (34) and tests/test_freeze_cases.py (98); expected values
+#                     hardcoded, never imported.
+#   4. freeze check - scripts/freeze_cases.py --check (Hyggja#28): if harness/cases/predicate/MANIFEST.json
+#                     exists, its derived fields must match the case files beside it (green only if there
+#                     are no case files either).
+#   5. mutants      - tests/mutants.sh check_repo (20) and freeze_cases (75), one per guard; each must turn
+#                     its suite red (a mutant that can't be built or compiled is a failure, not a kill).
 # Hardened per the Gemini T3 round on #26: no persisted token, PR-only cancellation, `edited` re-runs on a
 # retarget, a pinned runner image. A PR that edits scripts/, tests/ or .github/ runs its OWN copy of the
 # gate, so those PRs are Tier 3 (architect, seq 7185); requiring this check in branch protection is a
@@ -24,8 +28,11 @@
 # Lean builds are NOT here. They join when the harness has Lean code, with their own resource estimate.
 #
 # Resource note (workspace hard gate `pre-run-resource-estimate`): measured on the box under boxrun, 1 core:
-# unit tests 0.7 s, 20 mutants ~15 s, repo check < 1 s; RSS well under 100 MB; disk is only temp git repos (< 1 MB).
-# Far inside an ubuntu-24.04 runner. timeout-minutes 5 is the kill condition.
+# unit tests 4.1 s (132), check_repo mutants 17 s, freeze_cases mutants ~260 s (75; a 120 s per-mutant
+# timeout --foreground is a backstop, and a timeout fails the run), repo and freeze checks < 1 s each;
+# peak RSS 20 MB; disk is only temp git repos (< 1 MB). (#28 figures, 2026-12-14.)
+# About 5 min in all; the #26 job ran at about this box's speed. timeout-minutes 10 is the kill condition
+# (raised from 5 on #35 for the freeze mutants).
 
 name: Basic CI
 
@@ -47,7 +54,7 @@ jobs:
   basic:
     name: Basic checks (pins / repo / tests / mutants)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Draft PRs stay red
         if: github.event_name == 'pull_request' && github.event.pull_request.draft
@@ -66,5 +73,9 @@ jobs:
           git config --global user.email ci@example.invalid
           git config --global user.name ci
           python3 -m unittest discover -s tests -v
+      - name: Case-set freeze check
+        run: python3 scripts/freeze_cases.py --check --root .
       - name: Mutants
-        run: bash tests/mutants_check_repo.sh
+        run: |
+          bash tests/mutants.sh check_repo
+          bash tests/mutants.sh freeze_cases

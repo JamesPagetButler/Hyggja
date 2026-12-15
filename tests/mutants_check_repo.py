@@ -1,4 +1,4 @@
-"""Mutant table for scripts/check_repo.py, driven by tests/mutants_check_repo.sh.
+"""Mutant table for scripts/check_repo.py, driven by tests/mutants.sh check_repo.
 
 Each mutant is one exact text replacement that disables one guard. The target text must occur exactly
 once, or the mutant can't be built (a failure, never a kill).
