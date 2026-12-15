@@ -24,8 +24,12 @@ Inputs: --sources FILE (JSON, committed: each source's name, 40-hex commit, visi
 exclude prefixes), --checkout NAME=PATH (host paths stay on the command line, never in the repo), and optional
 --audit NAME=FILE and --cth NAME=FILE. Everything is validated before anything is written.
 Output (--out DIR, never inside a git repository unless --allow-out-in-repo): declarations.jsonl (statement text;
-private sources' statements included, so never publish it), files.jsonl (per-file counts) and summary.json
-(counts only, publishable).
+private sources' statements included, so never publish it; each record cites its context by context_sha),
+contexts.jsonl (each distinct namespace/open/variable/universe context once), files.jsonl (per-file counts) and
+summary.json (counts only, publishable). All are written to temporaries and renamed at the end, summary last.
+
+Known limit: a char literal inside an interpolated string (`s!"{repr '"'}"`) desynchronises the masker for the rest
+of that file. It appears in meta code only; the hand-counted control is what would show it.
 
 The known-answer control (#29 Q4): --draw N --seed S lists N files drawn from the pinned file lists only, never
 through the scanner, BEFORE the run. A seat other than the tool's author counts their theorem and lemma
@@ -59,7 +63,12 @@ IDENT_START = re.compile(r"[^\W\d]")                       # a letter or _ (Unic
 IDENT_CHAR = re.compile(r"[\w'!?]")
 WORD_AT = re.compile(r"[^\W\d][\w'!?]*")                   # one identifier segment; `.` separates segments
 NAME_AT = re.compile(r"(?:«[^»\n]*»|[^\W\d][\w'!?]*)(?:\.(?:«[^»\n]*»|[^\W\d][\w'!?]*))*")
-PREFIX_IN = re.compile(r"(?:open|set_option)\b[^\n]*?\bin\b")
+PREFIX_IN = re.compile(r"(open|set_option|variable|omit|include|universe)\b[\s\S]*?\bin\b")  # scoped to ONE command (M2)
+CONTINUATIONS = ("termination_by", "decreasing_by", "where")   # column-0 parts of the previous declaration (M1)
+RAW_OPEN = re.compile(r'r(#*)"')
+CHAR_LIT = re.compile(r"'(\\.[^']*|[^'\\\n])'")
+UNIV_PARAMS = re.compile(r"\.\{[^}\n]*\}")
+GIT_ENV = {"GIT_NO_REPLACE_OBJECTS": "1"}                       # a replace ref never changes what the pin holds
 GIT_FILE_MODES = ("100644", "100755")
 
 
@@ -104,8 +113,8 @@ def mask(src, strings=True):
                     j += 1
             blank(i, j)
             i = j
-        elif c == "r" and (i == 0 or not IDENT_CHAR.match(src[i - 1])) and re.match(r'r#*"', src[i:]):
-            hashes = re.match(r'r(#*)"', src[i:]).group(1)                  # raw string: no escapes (Gemini B3)
+        elif c == "r" and (i == 0 or not IDENT_CHAR.match(src[i - 1])) and RAW_OPEN.match(src, i):
+            hashes = RAW_OPEN.match(src, i).group(1)                        # raw string: no escapes (Gemini B3)
             close = '"' + hashes
             j = src.find(close, i + 2 + len(hashes))
             j = n if j < 0 else j + len(close)
@@ -118,10 +127,10 @@ def mask(src, strings=True):
             blank(i, min(j + 1, n), keep=not strings)
             i = j + 1
         elif c == "'" and (i == 0 or not IDENT_CHAR.match(src[i - 1])):
-            m = re.match(r"'(\\.[^']*|[^'\\\n])'", src[i:])
+            m = CHAR_LIT.match(src, i)
             if m:
-                blank(i, i + m.end(), keep=not strings)
-                i += m.end()
+                blank(i, m.end(), keep=not strings)
+                i = m.end()
             else:
                 i += 1
         elif c == "«":                                                 # «quoted identifier»: one token
@@ -168,7 +177,9 @@ def command_starts(masked, raw):
             col = len(ln) - len(s)
             raw_col = len(rl) - len(rl.lstrip(" \t"))
             starts_word = IDENT_START.match(s[0]) is not None or s.startswith(("@[", "#"))
-            if raw_col == 0 and starts_word:          # a column-0 command (a leading comment may precede it)
+            first = WORD_AT.match(s)
+            continuation = first is not None and first.group(0) in CONTINUATIONS
+            if raw_col == 0 and starts_word and not continuation:   # a column-0 command (a comment may precede it)
                 starts.append(off + col)
                 w = WORD_AT.match(s)
                 if w and w.group(0) == "mutual":
@@ -187,8 +198,10 @@ def command_starts(masked, raw):
 
 
 def parse_prefixes(masked, k, end):
-    """Strip, in any order, attributes, modifiers and `open/set_option ... in`. Return (k, attrs, mods, local_opens)."""
-    attrs, mods, opens = [], [], []
+    """Strip, in any order, attributes, modifiers and `open/set_option/variable/omit/include/universe ... in`, each
+    scoped to the one command that follows. Return (k, attrs, mods, local) where local maps opens, variables and
+    universes to the prefixes that apply to that command only."""
+    attrs, mods, opens = [], [], {"opens": [], "variables": [], "universes": []}
     while True:
         k = skip_ws(masked, k, end)
         if masked.startswith("@[", k):
@@ -198,8 +211,13 @@ def parse_prefixes(masked, k, end):
             continue
         m = PREFIX_IN.match(masked, k, end)
         if m:
-            if m.group(0).startswith("open"):
-                opens.append(" ".join(m.group(0).split()))
+            text = " ".join(m.group(0).split())
+            if m.group(1) == "open":
+                opens["opens"].append(text)
+            elif m.group(1) in ("variable", "omit", "include"):
+                opens["variables"].append(text)
+            elif m.group(1) == "universe":
+                opens["universes"].append(text)
             k = m.end()
             continue
         w, j = word_at(masked, k)
@@ -213,7 +231,7 @@ def parse_prefixes(masked, k, end):
 def signature_end(text, k, end):
     """Offset of the first `:=`, `where`, line-leading `|`, or same-line `| … =>` at bracket depth 0, skipping the
     `:=` of a `let`/`have` inside the type (Gemini M3)."""
-    depth, at_line_start, pending = 0, False, 0
+    depth, at_line_start, pending, bar = 0, False, 0, None
     i = k
     while i < end:
         ch = text[i]
@@ -245,13 +263,18 @@ def signature_end(text, k, end):
                     continue
                 return i
             if ch == "|":
-                line_end = text.find("\n", i, end)
-                rest_of_line = text[i:end if line_end < 0 else line_end]
-                if at_line_start or "=>" in rest_of_line:
+                if at_line_start:
                     return i
+                line_end = text.find("\n", i, end)
+                if bar is None and "=>" in text[i:end if line_end < 0 else line_end]:
+                    bar = i      # a same-line `| … =>` ends the signature only if no `:=` follows (M3: |f| =>)
         at_line_start = False
         i += 1
-    return end
+    return end if bar is None else bar
+
+
+def new_scope(kind, name):
+    return {"kind": kind, "name": name, "opens": [], "variables": [], "universes": []}
 
 
 def scan_file(src):
@@ -262,30 +285,31 @@ def scan_file(src):
     cmask = mask(src, strings=False)                                        # statement text keeps strings (M1)
     gen = {a: len(rx.findall(masked)) for a, rx in GENERATED.items()}
     starts = command_starts(masked, src) + [len(masked)]
-    scopes = [{"kind": "file", "name": "", "opens": [], "variables": []}]
+    scopes = [new_scope("file", "")]
     decls, idx = [], 0
     while idx < len(starts) - 1:
         a, b = starts[idx], starts[idx + 1]
         idx += 1
-        k, attrs, mods, local_opens = parse_prefixes(masked, a, b)
+        k, attrs, mods, local = parse_prefixes(masked, a, b)
         while k >= b and idx < len(starts) - 1:                             # prefixes alone: join the next command
             b = starts[idx + 1]
             idx += 1
-            k2, attrs2, mods2, opens2 = parse_prefixes(masked, k if k < b else a, b)
-            k, attrs, mods, local_opens = k2, attrs + attrs2, mods + mods2, local_opens + opens2
+            k2, attrs2, mods2, local2 = parse_prefixes(masked, k if k < b else a, b)
+            k, attrs, mods = k2, attrs + attrs2, mods + mods2
+            local = {key: local[key] + local2[key] for key in local}
         head, j = word_at(masked, k)
         line = masked.count("\n", 0, a) + 1
         if head == "namespace":
             nm = NAME_AT.match(masked, skip_ws(masked, j, b))
             for part in (nm.group(0).split(".") if nm else []):
-                scopes.append({"kind": "namespace", "name": part, "opens": [], "variables": []})
+                scopes.append(new_scope("namespace", part))
         elif head == "section":
             nm = NAME_AT.match(masked, skip_ws(masked, j, b))
             parts = nm.group(0).split(".") if nm and masked.count("\n", j, nm.start()) == 0 else [""]
             for part in parts:
-                scopes.append({"kind": "section", "name": part, "opens": [], "variables": []})
+                scopes.append(new_scope("section", part))
         elif head == "mutual":
-            scopes.append({"kind": "mutual", "name": "", "opens": [], "variables": []})
+            scopes.append(new_scope("mutual", ""))
         elif head == "end":
             nm = NAME_AT.match(masked, skip_ws(masked, j, b))
             n_pop = len(nm.group(0).split(".")) if nm and masked.count("\n", j, nm.start()) == 0 else 1
@@ -296,12 +320,17 @@ def scan_file(src):
             scopes[-1]["opens"].append(" ".join(masked[k:b].split()))
         elif head == "variable":
             scopes[-1]["variables"].append(" ".join(masked[k:b].split()))
+        elif head == "universe":
+            scopes[-1]["universes"].append(" ".join(masked[k:b].split()))   # minor 4: needed to elaborate
+        elif head == "class" and word_at(masked, skip_ws(masked, j, b))[0] == "inductive":
+            j2 = word_at(masked, skip_ws(masked, j, b))[1]
+            decls.append(declaration("class inductive", j2, b, masked, cmask, line, attrs, mods, local, scopes))
         elif head in DECL_KINDS:
-            decls.append(declaration(head, j, b, masked, cmask, line, attrs, mods, local_opens, scopes))
+            decls.append(declaration(head, j, b, masked, cmask, line, attrs, mods, local, scopes))
     return decls, gen
 
 
-def declaration(kind, k, end, masked, cmask, line, attrs, mods, local_opens, scopes):
+def declaration(kind, k, end, masked, cmask, line, attrs, mods, local, scopes):
     name, start = "", skip_ws(masked, k, end)
     if kind == "instance" and masked.startswith("(", start):                # instance (priority := …) name : …
         depth, j = 0, start
@@ -317,9 +346,9 @@ def declaration(kind, k, end, masked, cmask, line, attrs, mods, local_opens, sco
         if nm and nm.group(0) != "where":
             name = nm.group(0)
             start = nm.end()
-            u = re.match(r"\.\{[^}\n]*\}", masked[start:end])               # universe params: foo.{u} (M2)
+            u = UNIV_PARAMS.match(masked, start, end)                        # universe params: foo.{u} (M2)
             if u:
-                start += u.end()
+                start = u.end()
     ns = ".".join(s["name"] for s in scopes if s["kind"] == "namespace" and s["name"])
     if name.startswith("_root_."):
         full = name[len("_root_."):]
@@ -336,8 +365,9 @@ def declaration(kind, k, end, masked, cmask, line, attrs, mods, local_opens, sco
         "source_text_sha": sha256((statement + "\n").encode("utf-8")),
         "context": {
             "namespace": ns,
-            "opens": [o for s in scopes for o in s["opens"]] + local_opens,
-            "variables": [v for s in scopes for v in s["variables"]],
+            "opens": [o for s in scopes for o in s["opens"]] + local["opens"],
+            "variables": [v for s in scopes for v in s["variables"]] + local["variables"],
+            "universes": [u for s in scopes for u in s["universes"]] + local["universes"],
         },
         "local_sorry": SORRY.search(masked, k, end) is not None,
     }
@@ -345,8 +375,26 @@ def declaration(kind, k, end, masked, cmask, line, attrs, mods, local_opens, sco
 
 # ---------------------------------------------------------------- sources
 
+def _no_dup_pairs(pairs):
+    seen = {}
+    for k, v in pairs:
+        if k in seen:
+            raise ValueError(f"duplicate key {k!r}")
+        seen[k] = v
+    return seen
+
+
+def _no_constants(name):
+    raise ValueError(f"non-standard JSON constant {name}")
+
+
+def git_env():
+    import os
+    return {**os.environ, **GIT_ENV}
+
+
 def git(path, *args):
-    r = subprocess.run(["git", "-C", str(path), *args], capture_output=True)
+    r = subprocess.run(["git", "-C", str(path), *args], capture_output=True, env=git_env())
     if r.returncode != 0:
         raise OSError(f"git -C {path} {' '.join(args)}: {r.stderr.decode(errors='replace').strip()}")
     return r.stdout
@@ -372,7 +420,7 @@ def lean_files_at(path, commit, exclude):
 def read_at(path, files):
     """Stream each blob through one `git cat-file --batch`, by sha; sizes and the exit code are checked (M4)."""
     proc = subprocess.Popen(["git", "-C", str(path), "cat-file", "--batch"], stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE)
+                            stdout=subprocess.PIPE, env=git_env())
     ok = False
     try:
         for p, blob in files:
@@ -399,7 +447,8 @@ def read_at(path, files):
 
 def load_json_file(path, flag):
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        return json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_no_dup_pairs,
+                          parse_constant=_no_constants)   # M4: a second "visibility" never wins silently
     except (OSError, ValueError, UnicodeDecodeError) as e:
         raise Refuse(f"{flag} {path}: {e}")
 
@@ -521,6 +570,12 @@ def run(args):
     missing = sorted(names - set(checkouts))
     if missing:
         raise Refuse(f"--checkout missing for: {', '.join(missing)}")
+    # minor 3: one repository listed twice (same commit, or same checkout) would be counted twice, possibly with
+    # two visibilities
+    commits = [s["commit"] for s in sources]
+    paths = [str(Path(checkouts[s["name"]]).resolve()) for s in sources]
+    if len(set(commits)) != len(commits) or len(set(paths)) != len(paths):
+        raise Refuse("--sources/--checkout: a repository is listed twice (same commit or same checkout)")
     if args.draw is not None:
         if args.seed is None:
             raise Refuse("--draw needs --seed (fixed in the pre-registration before the run)")
@@ -542,17 +597,27 @@ def run(args):
     out_guard(args.out, args.allow_out_in_repo)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    # minor 2: write to temporaries and rename at the end, summary last, so a failed run never leaves a summary
+    # beside records it does not describe
+    names_out = ("declarations.jsonl", "files.jsonl", "contexts.jsonl", "summary.json")
+    tmp = {n: out / f".{n}.partial" for n in names_out}
+    for n in names_out:
+        if (out / n).exists():
+            (out / n).unlink()
 
     summary = {"schema_version": 1, "tool_sha256": sha256(Path(__file__).read_bytes()),
                "sources_sha256": sha256(Path(args.sources).read_bytes()), "sources": {}, "stale_audits": stale_audits}
     h = hashlib.sha256()
-    with (out / "declarations.jsonl").open("w", encoding="utf-8", newline="\n") as fh, \
-            (out / "files.jsonl").open("w", encoding="utf-8", newline="\n") as ff:
+    seen_contexts = set()
+    with tmp["declarations.jsonl"].open("w", encoding="utf-8", newline="\n") as fh, \
+            tmp["files.jsonl"].open("w", encoding="utf-8", newline="\n") as ff, \
+            tmp["contexts.jsonl"].open("w", encoding="utf-8", newline="\n") as fc:
         for s, path, audit, cth in prepared:
             col = {"files": 0, "declarations": 0, "theorem_lemma": 0, "theorem_lemma_no_local_sorry": 0,
                    "theorem_lemma_cth_linked": None if cth is None else 0,
+                   "cth_list_size": None if cth is None else len(cth),   # names given: the check against lean-link
                    "audited_sorry_free": None if audit is None else 0,
-                   "generated_attributes": {a: 0 for a in GENERATED},
+                   "out_of_scope_generated_attributes": {a: 0 for a in GENERATED},
                    "undecodable_files": 0}
             for f, data in read_at(path, lean_files_at(path, s["commit"], s.get("exclude", []))):
                 col["files"] += 1
@@ -568,13 +633,21 @@ def run(args):
                                      "theorem_lemma": sum(d["kind"] in COUNTED for d in decls)},
                                     sort_keys=True) + "\n")
                 for a, n in gen.items():
-                    col["generated_attributes"][a] += n
+                    col["out_of_scope_generated_attributes"][a] += n
                 for d in decls:
                     counted = d["kind"] in COUNTED
                     col["declarations"] += 1
                     a = audit.get(d["name"]) if audit is not None and d["name"] else None
+                    # minor 6: the context is interned once in contexts.jsonl; a record cites it by sha
+                    ctx = json.dumps(d["context"], sort_keys=True, ensure_ascii=False)
+                    ctx_sha = sha256(ctx.encode("utf-8"))
+                    if ctx_sha not in seen_contexts:
+                        seen_contexts.add(ctx_sha)
+                        fc.write(json.dumps({"context_sha": ctx_sha, "context": d["context"]}, sort_keys=True,
+                                            ensure_ascii=False) + "\n")
+                    body = {k: v for k, v in d.items() if k != "context"}
                     rec = {"source": s["name"], "visibility": s["visibility"], "licence": s["licence"],
-                           "commit": s["commit"], "path": f, **d,
+                           "commit": s["commit"], "path": f, **body, "context_sha": ctx_sha,
                            "cth_linked": "unknown" if cth is None else d["name"] in cth,
                            "sorry_free": a["sorry_free"] if a else "unknown",
                            "axioms": sorted(a["axioms"]) if a else "unknown"}
@@ -591,7 +664,10 @@ def run(args):
             summary["sources"][s["name"]] = {"commit": s["commit"], "visibility": s["visibility"],
                                              "licence": s["licence"], **col}
     summary["declarations_sha256"] = h.hexdigest()
-    (out / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp["summary.json"].write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    import os
+    for n in names_out:                                   # summary.json is renamed last
+        os.replace(tmp[n], out / n)
     return summary
 
 

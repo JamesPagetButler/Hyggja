@@ -14,13 +14,27 @@ TMP=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 MUTANTS=$(python3 -I "$SRC/tests/mutants_$NAME.py" --list) || exit 1
 [ -n "$MUTANTS" ] || { echo "no mutants listed for $NAME"; exit 1; }
+# The workdir holds what the suite reads: scripts/NAME.py, tests/test_NAME.py and harness/ (architect B1 on #36:
+# a test that read a file missing from the workdir made every mutant a "kill"). An UNMUTATED control must pass
+# in the same layout before any mutant counts.
+setup() {
+  mkdir -p "$1/scripts" "$1/tests"
+  cp "$SRC/tests/test_$NAME.py" "$1/tests/"
+  [ -d "$SRC/harness" ] && cp -r "$SRC/harness" "$1/"
+}
+C=$(mktemp -d -p "$TMP") || exit 1
+setup "$C"
+cp "$SRC/scripts/$NAME.py" "$C/scripts/"
+if ! (cd "$C" && timeout --foreground 120 python3 -m unittest discover -s tests >/dev/null 2>&1); then
+  echo "CONTROL $NAME: the UNMUTATED suite fails in the mutant layout, so no mutant can count"; exit 1
+fi
+echo "CONTROL $NAME: unmutated suite passes in the mutant layout"
 fail=0
 n=0
 for m in $MUTANTS; do
   n=$((n + 1))
   W=$(mktemp -d -p "$TMP") || exit 1
-  mkdir -p "$W/scripts" "$W/tests"
-  cp "$SRC/tests/test_$NAME.py" "$W/tests/"
+  setup "$W"
   if ! python3 -I "$SRC/tests/mutants_$NAME.py" --apply "$m" "$SRC/scripts/$NAME.py" "$W/scripts/$NAME.py"; then
     echo "MUTANT $NAME/$m: could not be built ($NAME.py changed shape?)"; fail=1; continue
   fi

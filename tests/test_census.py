@@ -245,6 +245,86 @@ class GeminiScanner(unittest.TestCase):
         self.assertEqual(gen, {"to_additive": 1, "simps": 1, "deriving": 0})
 
 
+# architect review of #36 at 8c60e54 (M1-M3, minors 4, nit): hand-counted
+FIXTURE3 = r'''universe u v
+
+theorem t_dec (n : Nat) : n = n := by
+  rfl
+termination_by n
+decreasing_by sorry
+
+theorem t_term (n : Nat) : n = n := by
+  rfl
+termination_by n
+
+theorem w_main : True := aux
+where
+  aux : True := sorry
+
+variable (k : Nat) in
+theorem v_a : k = k := rfl
+
+theorem v_b : True := trivial
+
+omit [Inhabited Nat] in theorem o_same : True := trivial
+
+include k in theorem i_same : True := trivial
+
+variable (j : Nat) in theorem v_same : j = j := rfl
+
+omit [Inhabited Nat] in
+theorem o_next : True := trivial
+
+theorem coeFn_abs (f : Lp E p μ) : ⇑|f| =ᵐ[μ] fun x => |f x| :=
+  BoundedContinuousFunction.coeFn_abs _
+
+class inductive Cls : Prop
+  | mk : Cls
+
+theorem c_comment : True := trivial -- sorry, not really
+'''
+
+COUNTED3 = {"t_dec", "t_term", "w_main", "v_a", "v_b", "o_same", "i_same", "v_same", "o_next", "coeFn_abs",
+            "c_comment"}
+LOCAL_SORRY3 = {"t_dec", "w_main"}
+
+
+def scan3():
+    decls, gen = cs.scan_file(FIXTURE3)
+    return {d["name"]: d for d in decls if d["name"]}, decls, gen
+
+
+class ArchitectScanner(unittest.TestCase):
+    def test_counted(self):  # M2: omit/include/variable … in never hide a theorem
+        _, decls, _ = scan3()
+        self.assertEqual({d["name"] for d in decls if d["kind"] in ("theorem", "lemma")}, COUNTED3)
+
+    def test_continuations_keep_their_sorry(self):  # M1
+        _, decls, _ = scan3()
+        self.assertEqual({d["name"] for d in decls if d["local_sorry"]}, LOCAL_SORRY3)
+
+    def test_in_prefix_scopes_one_command(self):  # M2
+        by, _, _ = scan3()
+        self.assertEqual(by["v_a"]["context"]["variables"], ["variable (k : Nat) in"])
+        self.assertEqual(by["v_b"]["context"]["variables"], [])
+        self.assertEqual(by["o_same"]["context"]["variables"], ["omit [Inhabited Nat] in"])
+        self.assertEqual(by["i_same"]["context"]["variables"], ["include k in"])
+        self.assertEqual(by["v_same"]["context"]["variables"], ["variable (j : Nat) in"])
+        self.assertEqual(by["o_next"]["context"]["variables"], ["omit [Inhabited Nat] in"])
+
+    def test_abs_bars_stay_in_the_statement(self):  # M3, the Mathlib line verbatim
+        by, _, _ = scan3()
+        self.assertEqual(by["coeFn_abs"]["statement_text"], "(f : Lp E p μ) : ⇑|f| =ᵐ[μ] fun x => |f x|")
+
+    def test_universes_in_context(self):  # minor 4
+        by, _, _ = scan3()
+        self.assertEqual(by["v_b"]["context"]["universes"], ["universe u v"])
+
+    def test_class_inductive(self):  # nit
+        by, _, _ = scan3()
+        self.assertEqual((by["Cls"]["kind"], by["Cls"]["name"]), ("class inductive", "Cls"))
+
+
 def scan():
     decls, gen = cs.scan_file(FIXTURE)
     return {d["name"]: d for d in decls if d["name"]}, decls, gen
@@ -289,10 +369,10 @@ class Scanner(unittest.TestCase):
     def test_context(self):
         by, _, _ = scan()
         self.assertEqual(by["Alpha.t_plain"]["context"],
-                         {"namespace": "Alpha", "opens": [], "variables": ["variable (n : Nat)"]})
+                         {"namespace": "Alpha", "opens": [], "variables": ["variable (n : Nat)"], "universes": []})
         self.assertEqual(by["Alpha.t_in_section"]["context"],
                          {"namespace": "Alpha", "opens": ["open Nat"],
-                          "variables": ["variable (n : Nat)", "variable {m : Nat}"]})
+                          "variables": ["variable (n : Nat)", "variable {m : Nat}"], "universes": []})
         self.assertEqual(by["Alpha.t_open_in_next_line"]["context"]["opens"], ["open Classical in"])  # Gemini m4
         self.assertEqual(by["Alpha.t_open_in_same_line"]["context"]["opens"], ["open Classical in"])
 
@@ -366,7 +446,7 @@ class Sources(unittest.TestCase):
         self.assertEqual(c["theorem_lemma"], 16)
         self.assertEqual(c["theorem_lemma_no_local_sorry"], 14)
         self.assertIsNone(c["theorem_lemma_cth_linked"])
-        self.assertEqual(c["generated_attributes"], {"to_additive": 1, "simps": 0, "deriving": 1})
+        self.assertEqual(c["out_of_scope_generated_attributes"], {"to_additive": 1, "simps": 0, "deriving": 1})
         names = {r["name"] for r in self.records()}
         self.assertNotIn("only_in_worktree", names)
         self.assertNotIn("in_test", names)
@@ -527,6 +607,7 @@ class Sources(unittest.TestCase):
         c.write_text("  # linked\nAlpha.t_plain\n", encoding="utf-8")
         self.assertEqual(self.run_census("--cth", f"fix={c}"), 0)
         self.assertEqual(self.summary()["sources"]["fix"]["theorem_lemma_cth_linked"], 1)
+        self.assertEqual(self.summary()["sources"]["fix"]["cth_list_size"], 1)
 
     def test_draw_ignores_source_order(self):  # m1
         self.g("init", "-q", str(Path(self.tmp.name) / "other"))
@@ -554,8 +635,61 @@ class Sources(unittest.TestCase):
             outs.append(json.loads(buf.getvalue())["draw"])
         self.assertEqual(outs[0], outs[1])
 
-    def test_committed_sources_file_loads(self):
-        self.assertEqual(len(cs.load_sources(HERE.parent / "harness" / "census" / "sources.json")), 9)
+    def test_committed_sources_file_loads(self):  # architect minor 5: names and visibility, by hand
+        src = cs.load_sources(HERE.parent / "harness" / "census" / "sources.json")
+        self.assertEqual({s["name"]: s["visibility"] for s in src},
+                         {"qbp": "public", "confluent-trust": "public", "wyrd": "public", "qbp-compute-unit": "public",
+                          "qbp-systema": "public", "contextus": "public", "mathlib": "public",
+                          "gleipnir": "private", "edda": "private"})
+
+    # ---- architect review of #36 at 8c60e54
+    def test_duplicate_key_in_sources_refuses(self):  # M4
+        p = Path(self.tmp.name) / "dup.json"
+        p.write_text('{"schema_version": 1, "sources": [{"name": "fix", "commit": "%s", "visibility": "private", '
+                     '"licence": "x", "visibility": "public"}]}' % self.commit, encoding="utf-8")
+        self.assertEqual(self.run_census(sources=str(p)), 1)
+
+    def test_replace_refs_are_ignored(self):  # minor 1
+        blob = subprocess.run(["git", "-C", str(self.repo), "rev-parse", f"{self.commit}:A.lean"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+        other = subprocess.run(["git", "-C", str(self.repo), "hash-object", "-w", "--stdin"], check=True,
+                               capture_output=True, text=True, input="theorem replaced : True := trivial\n").stdout.strip()
+        self.g("replace", blob, other)
+        self.assertEqual(self.run_census(), 0)
+        names = {r["name"] for r in self.records()}
+        self.assertIn("Alpha.t_plain", names)
+        self.assertNotIn("replaced", names)
+
+    def test_failed_run_leaves_no_summary(self):  # minor 2
+        self.assertEqual(self.run_census(), 0)
+        orig = cs.read_at
+
+        def broken(path, files):
+            yield from []
+            raise OSError("disk went away")
+        cs.read_at = broken
+        try:
+            self.assertEqual(self.run_census(), 2)
+        finally:
+            cs.read_at = orig
+        self.assertFalse((self.out / "summary.json").exists())
+
+    def test_same_repo_twice_refuses(self):  # minor 3
+        p = Path(self.tmp.name) / "twice.json"
+        p.write_text(json.dumps({"schema_version": 1, "sources": [
+            {"name": "fix", "commit": self.commit, "visibility": "private", "licence": "x"},
+            {"name": "fix2", "commit": self.commit, "visibility": "public", "licence": "x"}]}), encoding="utf-8")
+        self.assertEqual(cs.main(["--sources", str(p), "--checkout", f"fix={self.repo}",
+                                  "--checkout", f"fix2={self.repo}", "--out", str(self.out)]), 1)
+
+    def test_contexts_are_interned(self):  # minor 6
+        self.assertEqual(self.run_census(), 0)
+        ctx = [json.loads(x) for x in (self.out / "contexts.jsonl").read_text(encoding="utf-8").splitlines()]
+        shas = {c["context_sha"] for c in ctx}
+        self.assertEqual(len(shas), len(ctx))
+        for r in self.records():
+            self.assertNotIn("context", r)
+            self.assertIn(r["context_sha"], shas)
 
     def test_licence_required(self):
         self.assertEqual(self.run_census(sources=self.sources(licence="")), 1)
