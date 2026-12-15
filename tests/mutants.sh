@@ -1,13 +1,13 @@
 #!/bin/bash
-# Mutation check (Hyggja#22, #26, #28): tests/mutants.sh NAME, for NAME in check_repo, freeze_cases.
+# Mutation check (Hyggja#22, #26, #28, #29): tests/mutants.sh NAME, for NAME in check_repo, freeze_cases, census.
 # Each mutant in tests/mutants_NAME.py disables one guard in scripts/NAME.py, and tests/test_NAME.py must
 # FAIL for every mutant (killed). A mutant whose target text is missing, or that does not compile, counts as
 # a failure, never a kill. Exit 1 if any mutant survives or can't be built; 2 on a usage error.
 set -u
 NAME=${1:-}
 case "$NAME" in
-  check_repo|freeze_cases) ;;
-  *) echo "usage: tests/mutants.sh check_repo|freeze_cases" >&2; exit 2 ;;
+  check_repo|freeze_cases|census) ;;
+  *) echo "usage: tests/mutants.sh check_repo|freeze_cases|census" >&2; exit 2 ;;
 esac
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d) || exit 1

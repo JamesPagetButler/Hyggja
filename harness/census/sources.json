@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {"name": "qbp", "commit": "8717dbc1805519d1e0e3a7a511638ca0a07e6f20", "visibility": "public", "licence": "MIT"},
+    {"name": "confluent-trust", "commit": "13bfd94145f310fcf98072a7911684300d7b69e6", "visibility": "public", "licence": "Apache-2.0"},
+    {"name": "wyrd", "commit": "2f836387c24e6e1b107d93288794e387cb33ec12", "visibility": "public", "licence": "NOASSERTION (GitHub; verify the terms at freeze)"},
+    {"name": "qbp-compute-unit", "commit": "4a191aaf969ec8b24156ae40418945b69ca4183d", "visibility": "public", "licence": "NOASSERTION (GitHub; verify the terms at freeze)"},
+    {"name": "qbp-systema", "commit": "14a41339261914587686dd79abc8d4941c0a5737", "visibility": "public", "licence": "none declared (GitHub; verify the terms at freeze)"},
+    {"name": "contextus", "commit": "973643f7b4640fe9d0565c016ba9f6e048b42353", "visibility": "public", "licence": "NOASSERTION (GitHub; verify the terms at freeze)"},
+    {"name": "mathlib", "commit": "fc4f59e577feb1a4956671bc04ac18aaaf8cd842", "visibility": "public", "licence": "Apache-2.0",
+     "exclude": ["Cache/", "DownstreamTest/", "MathlibTest/", "Wanted/", "Wanted.lean", "docs/", "docs.lean", "scripts/", "lakefile.lean"]},
+    {"name": "gleipnir", "commit": "2024a10b428291e2ead7f12fa1ed2adcc0e1e6f6", "visibility": "private", "licence": "none declared (private; owner consent before any pool)"},
+    {"name": "edda", "commit": "3f7d3f4b19aadadc3527e0b4f3c387ce7799d647", "visibility": "private", "licence": "none declared (private; owner consent before any pool)"}
+  ]
+}

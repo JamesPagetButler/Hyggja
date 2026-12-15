@@ -3,6 +3,7 @@
 | File | What | Origin |
 |---|---|---|
 | `check_repo.py` | Hyggja basic repo checks (Hyggja#22); see its docstring | written here |
+| `census.py` | op-2 census, source tier: source-written declarations at each source's pinned commit, `local_sorry`, context, the hand-count draw (Hyggja#29; `harness/census/`); see its docstring | written here |
 | `freeze_cases.py` | op-1 case-set freeze: hash, independence rules 1-5, minimums, S1 usability (Hyggja#28; `harness/cases/SCHEMA.md` §2-§4); see its docstring | written here |
 | `check_action_pins.py` | every GitHub Actions `uses:` pinned to a 40-hex sha + tag comment | vendored, below |
 
