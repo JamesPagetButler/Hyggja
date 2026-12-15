@@ -28,7 +28,8 @@ private sources' statements included, so never publish it; each record cites its
 contexts.jsonl (each distinct namespace/open/variable/universe context once), files.jsonl (per-file counts) and
 summary.json (counts only, publishable). All are written to temporaries and renamed at the end, summary last.
 
-Known limit: a char literal inside an interpolated string (`s!"{repr '"'}"`) desynchronises the masker for the rest
+Known limits: a theorem whose same-line `| … =>` arms are followed by a later depth-0 `:=` (e.g. `by obtain ⟨⟩ := …`)
+gets the arms in its statement; and a char literal inside an interpolated string (`s!"{repr '"'}"`) desynchronises the masker for the rest
 of that file. It appears in meta code only; the hand-counted control is what would show it.
 
 The known-answer control (#29 Q4): --draw N --seed S lists N files drawn from the pinned file lists only, never
@@ -43,6 +44,7 @@ Exit: 0 done; 1 refused (a pin mismatch, a bad input); 2 environment error.
 import argparse
 import hashlib
 import json
+import os
 import random
 import re
 import subprocess
@@ -63,8 +65,9 @@ IDENT_START = re.compile(r"[^\W\d]")                       # a letter or _ (Unic
 IDENT_CHAR = re.compile(r"[\w'!?]")
 WORD_AT = re.compile(r"[^\W\d][\w'!?]*")                   # one identifier segment; `.` separates segments
 NAME_AT = re.compile(r"(?:«[^»\n]*»|[^\W\d][\w'!?]*)(?:\.(?:«[^»\n]*»|[^\W\d][\w'!?]*))*")
-PREFIX_IN = re.compile(r"(open|set_option|variable|omit|include|universe)\b[\s\S]*?\bin\b")  # scoped to ONE command (M2)
-CONTINUATIONS = ("termination_by", "decreasing_by", "where")   # column-0 parts of the previous declaration (M1)
+PREFIX_KW = ("open", "set_option", "variable", "omit", "include", "universe")  # `KW … in` scopes ONE command (M2)
+CONTINUATIONS = ("termination_by", "decreasing_by", "where")
+NEXT_COMMAND = set(DECL_KINDS) | set(MODIFIERS) | set(PREFIX_KW) | {"class"}   # column-0 parts of the previous declaration (M1)
 RAW_OPEN = re.compile(r'r(#*)"')
 CHAR_LIT = re.compile(r"'(\\.[^']*|[^'\\\n])'")
 UNIV_PARAMS = re.compile(r"\.\{[^}\n]*\}")
@@ -197,6 +200,32 @@ def command_starts(masked, raw):
     return starts
 
 
+def prefix_in(masked, k, end):
+    """`KW … in` as a prefix: KW is a PREFIX_KW and the `in` is at bracket depth 0 AND is the command's last token,
+    i.e. followed only by whitespace to the end of the block, or by the next command on the same line (architect
+    m1 on #36: `variable (h : ∀ᶠ j in F, P j)` has an `in` that is NOT a prefix). Return (KW, offset after in)."""
+    kw, i = word_at(masked, k)
+    if kw not in PREFIX_KW:
+        return None
+    depth = 0
+    while i < end:
+        ch = masked[i]
+        if ch in "([{⦃⟨":
+            depth += 1
+        elif ch in ")]}⦄⟩":
+            depth -= 1
+        elif depth == 0 and IDENT_START.match(ch) and not IDENT_CHAR.match(masked[i - 1]):
+            w, j = word_at(masked, i)
+            if w == "in":
+                nxt = skip_ws(masked, j, end)
+                if nxt >= end or masked.startswith("@[", nxt) or word_at(masked, nxt)[0] in NEXT_COMMAND:
+                    return kw, j
+            i = j
+            continue
+        i += 1
+    return None
+
+
 def parse_prefixes(masked, k, end):
     """Strip, in any order, attributes, modifiers and `open/set_option/variable/omit/include/universe ... in`, each
     scoped to the one command that follows. Return (k, attrs, mods, local) where local maps opens, variables and
@@ -209,16 +238,17 @@ def parse_prefixes(masked, k, end):
             attrs.append(" ".join(masked[k + 2:j - 1].split()))
             k = j
             continue
-        m = PREFIX_IN.match(masked, k, end)
+        m = prefix_in(masked, k, end)
         if m:
-            text = " ".join(m.group(0).split())
-            if m.group(1) == "open":
+            kw, j = m
+            text = " ".join(masked[k:j].split())
+            if kw == "open":
                 opens["opens"].append(text)
-            elif m.group(1) in ("variable", "omit", "include"):
+            elif kw in ("variable", "omit", "include"):
                 opens["variables"].append(text)
-            elif m.group(1) == "universe":
+            elif kw == "universe":
                 opens["universes"].append(text)
-            k = m.end()
+            k = j
             continue
         w, j = word_at(masked, k)
         if w in MODIFIERS:
@@ -287,9 +317,12 @@ def scan_file(src):
     starts = command_starts(masked, src) + [len(masked)]
     scopes = [new_scope("file", "")]
     decls, idx = [], 0
+    line_no, line_at = 1, 0                     # a running line count: never re-count from 0 (architect m3)
     while idx < len(starts) - 1:
         a, b = starts[idx], starts[idx + 1]
         idx += 1
+        line_no += masked.count("\n", line_at, a)
+        line_at = a
         k, attrs, mods, local = parse_prefixes(masked, a, b)
         while k >= b and idx < len(starts) - 1:                             # prefixes alone: join the next command
             b = starts[idx + 1]
@@ -298,7 +331,7 @@ def scan_file(src):
             k, attrs, mods = k2, attrs + attrs2, mods + mods2
             local = {key: local[key] + local2[key] for key in local}
         head, j = word_at(masked, k)
-        line = masked.count("\n", 0, a) + 1
+        line = line_no
         if head == "namespace":
             nm = NAME_AT.match(masked, skip_ws(masked, j, b))
             for part in (nm.group(0).split(".") if nm else []):
@@ -318,19 +351,19 @@ def scan_file(src):
                     scopes.pop()
         elif head == "open":
             scopes[-1]["opens"].append(" ".join(masked[k:b].split()))
-        elif head == "variable":
+        elif head in ("variable", "include", "omit"):   # in order, so op 4 can replay them (architect A on #36)
             scopes[-1]["variables"].append(" ".join(masked[k:b].split()))
         elif head == "universe":
             scopes[-1]["universes"].append(" ".join(masked[k:b].split()))   # minor 4: needed to elaborate
         elif head == "class" and word_at(masked, skip_ws(masked, j, b))[0] == "inductive":
             j2 = word_at(masked, skip_ws(masked, j, b))[1]
-            decls.append(declaration("class inductive", j2, b, masked, cmask, line, attrs, mods, local, scopes))
+            decls.append(declaration("class inductive", j2, b, masked, cmask, line, attrs, mods, local, scopes, a))
         elif head in DECL_KINDS:
-            decls.append(declaration(head, j, b, masked, cmask, line, attrs, mods, local, scopes))
+            decls.append(declaration(head, j, b, masked, cmask, line, attrs, mods, local, scopes, a))
     return decls, gen
 
 
-def declaration(kind, k, end, masked, cmask, line, attrs, mods, local, scopes):
+def declaration(kind, k, end, masked, cmask, line, attrs, mods, local, scopes, block_start):
     name, start = "", skip_ws(masked, k, end)
     if kind == "instance" and masked.startswith("(", start):                # instance (priority := …) name : …
         depth, j = 0, start
@@ -360,7 +393,7 @@ def declaration(kind, k, end, masked, cmask, line, attrs, mods, local, scopes):
     statement = " ".join(cmask[start:e].split())
     return {
         "kind": kind, "name": full, "modifiers": mods, "attributes": attrs,
-        "line": line, "end_line": masked.count("\n", 0, end),
+        "line": line, "end_line": line - 1 + masked.count("\n", block_start, end),
         "statement_text": statement,
         "source_text_sha": sha256((statement + "\n").encode("utf-8")),
         "context": {
@@ -389,7 +422,6 @@ def _no_constants(name):
 
 
 def git_env():
-    import os
     return {**os.environ, **GIT_ENV}
 
 
@@ -602,16 +634,19 @@ def run(args):
     names_out = ("declarations.jsonl", "files.jsonl", "contexts.jsonl", "summary.json")
     tmp = {n: out / f".{n}.partial" for n in names_out}
     for n in names_out:
-        if (out / n).exists():
-            (out / n).unlink()
+        for q in (out / n, tmp[n]):
+            if q.is_symlink() or q.exists():
+                q.unlink()            # a stale or planted file (or symlink) is removed, never written through
+
+    def fresh(path):                  # architect m2 on #36: O_EXCL|O_NOFOLLOW, so a planted symlink is never followed
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        return os.fdopen(fd, "w", encoding="utf-8", newline="\n")
 
     summary = {"schema_version": 1, "tool_sha256": sha256(Path(__file__).read_bytes()),
                "sources_sha256": sha256(Path(args.sources).read_bytes()), "sources": {}, "stale_audits": stale_audits}
     h = hashlib.sha256()
     seen_contexts = set()
-    with tmp["declarations.jsonl"].open("w", encoding="utf-8", newline="\n") as fh, \
-            tmp["files.jsonl"].open("w", encoding="utf-8", newline="\n") as ff, \
-            tmp["contexts.jsonl"].open("w", encoding="utf-8", newline="\n") as fc:
+    with fresh(tmp["declarations.jsonl"]) as fh, fresh(tmp["files.jsonl"]) as ff, fresh(tmp["contexts.jsonl"]) as fc:
         for s, path, audit, cth in prepared:
             col = {"files": 0, "declarations": 0, "theorem_lemma": 0, "theorem_lemma_no_local_sorry": 0,
                    "theorem_lemma_cth_linked": None if cth is None else 0,
@@ -664,8 +699,8 @@ def run(args):
             summary["sources"][s["name"]] = {"commit": s["commit"], "visibility": s["visibility"],
                                              "licence": s["licence"], **col}
     summary["declarations_sha256"] = h.hexdigest()
-    tmp["summary.json"].write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    import os
+    with fresh(tmp["summary.json"]) as fsum:
+        fsum.write(json.dumps(summary, indent=2, sort_keys=True) + "\n")
     for n in names_out:                                   # summary.json is renamed last
         os.replace(tmp[n], out / n)
     return summary

@@ -289,6 +289,21 @@ COUNTED3 = {"t_dec", "t_term", "w_main", "v_a", "v_b", "o_same", "i_same", "v_sa
 LOCAL_SORRY3 = {"t_dec", "w_main"}
 
 
+FIXTURE4 = r'''section
+variable (h : 1 = 1)
+include h
+theorem inc : True := trivial
+omit h
+theorem om : True := trivial
+variable (hφ : ∀ᶠ j in F, P j)
+theorem after_binder_in : True := trivial
+end
+
+theorem lines_a : True := trivial
+theorem lines_b : True := trivial
+'''
+
+
 def scan3():
     decls, gen = cs.scan_file(FIXTURE3)
     return {d["name"]: d for d in decls if d["name"]}, decls, gen
@@ -319,6 +334,22 @@ class ArchitectScanner(unittest.TestCase):
     def test_universes_in_context(self):  # minor 4
         by, _, _ = scan3()
         self.assertEqual(by["v_b"]["context"]["universes"], ["universe u v"])
+
+    def test_section_include_omit_recorded(self):  # architect re-review, major A
+        by = {d["name"]: d for d in cs.scan_file(FIXTURE4)[0]}
+        self.assertEqual(by["inc"]["context"]["variables"], ["variable (h : 1 = 1)", "include h"])
+        self.assertEqual(by["om"]["context"]["variables"], ["variable (h : 1 = 1)", "include h", "omit h"])
+
+    def test_binder_in_is_not_a_prefix(self):  # re-review minor 1: `∀ᶠ j in F` is not `variable … in`
+        by = {d["name"]: d for d in cs.scan_file(FIXTURE4)[0]}
+        self.assertEqual(by["after_binder_in"]["context"]["variables"][-1], "variable (hφ : ∀ᶠ j in F, P j)")
+        self.assertEqual(by["lines_a"]["context"]["variables"], [])
+
+    def test_line_numbers(self):  # re-review minor 3 (the running count must agree with a recount)
+        by = {d["name"]: d for d in cs.scan_file(FIXTURE4)[0]}
+        self.assertEqual((by["inc"]["line"], by["om"]["line"], by["lines_a"]["line"], by["lines_b"]["line"]),
+                         (4, 6, 11, 12))
+        self.assertEqual((by["lines_a"]["end_line"], by["lines_b"]["end_line"]), (11, 12))
 
     def test_class_inductive(self):  # nit
         by, _, _ = scan3()
@@ -681,6 +712,24 @@ class Sources(unittest.TestCase):
             {"name": "fix2", "commit": self.commit, "visibility": "public", "licence": "x"}]}), encoding="utf-8")
         self.assertEqual(cs.main(["--sources", str(p), "--checkout", f"fix={self.repo}",
                                   "--checkout", f"fix2={self.repo}", "--out", str(self.out)]), 1)
+
+    def test_planted_partial_symlink_is_not_followed(self):  # re-review minor 2
+        self.out.mkdir(parents=True)
+        victim = Path(self.tmp.name) / "victim.txt"
+        victim.write_text("keep\n", encoding="utf-8")
+        (self.out / ".summary.json.partial").symlink_to(victim)
+        self.assertEqual(self.run_census(), 0)
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep\n")
+        self.assertFalse((self.out / "summary.json").is_symlink())
+
+    def test_empty_checkout_path_from_a_repo_cwd(self):  # re-review minor 5: git -C "" means the cwd
+        import os
+        here = os.getcwd()
+        os.chdir(self.repo)
+        try:
+            self.assertEqual(cs.main(["--sources", self.sources(), "--checkout", "fix=", "--out", str(self.out)]), 1)
+        finally:
+            os.chdir(here)
 
     def test_contexts_are_interned(self):  # minor 6
         self.assertEqual(self.run_census(), 0)
